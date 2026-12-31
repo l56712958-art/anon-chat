@@ -60,8 +60,8 @@
       display: none; z-index: 180; justify-content: flex-start;
     }
     #sideMenu {
-      width: 290px; max-width: 86vw; height: 100%; background: var(--panel);
-      border-left: 1px solid var(--border); padding: 18px; display: flex; flex-direction: column; gap: 10px;
+      width: 295px; max-width: 86vw; height: 100%; background: var(--panel);
+      border-left: 1px solid var(--border); padding: 18px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto;
     }
     .menu-profile-card {
       background: #0f172a; border: 1px solid var(--border); border-radius: 12px;
@@ -79,8 +79,17 @@
       font-size: 0.8rem; color: var(--muted); margin-top: 6px; padding-right: 4px;
     }
     .dm-menu-list {
-      display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 6px; max-height: 210px; overflow-y: auto;
     }
+    .participants-menu-list {
+      display: flex; flex-direction: column; gap: 6px; max-height: 210px; overflow-y: auto;
+    }
+    .participant-row {
+      width: 100%; text-align: right; padding: 8px 10px; border-radius: 10px;
+      background: #0f172a; border: 1px solid var(--border); color: var(--text);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.88rem;
+    }
+    .participant-row:hover { border-color: var(--primary); }
     .wa-chat-row {
       width: 100%; text-align: right; padding: 9px 10px; border-radius: 10px;
       background: #0f172a; border: 1px solid var(--border); color: var(--text);
@@ -167,7 +176,6 @@
     }
     #msgInput { margin-bottom: 0; flex: 1; }
 
-    /* תפריט פעולות ואימוג'ים בלחיצה על הודעה */
     #reactionPickerBackdrop {
       position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45);
       display: none; align-items: center; justify-content: center; z-index: 390; padding: 16px;
@@ -196,13 +204,15 @@
       max-height: 240px; overflow-y: auto; padding-top: 4px;
     }
     .wa-cat-tabs {
-      display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px;
+      display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px;
+      background: #0f172a; border-bottom: 1px solid var(--border);
     }
     .wa-cat-tab {
-      background: #1e293b; color: var(--muted); padding: 5px 10px;
-      border-radius: 99px; font-size: 0.78rem; white-space: nowrap;
+      background: #334155; color: #f8fafc; padding: 6px 12px;
+      border-radius: 99px; font-size: 0.82rem; white-space: nowrap;
+      border: 1px solid #475569; flex-shrink: 0;
     }
-    .wa-cat-tab.active { background: var(--primary); color: #fff; }
+    .wa-cat-tab.active { background: var(--primary); color: #fff; border-color: #60a5fa; }
     .wa-emoji-grid {
       display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px;
     }
@@ -274,7 +284,6 @@
 
   <div id="toastBox"></div>
 
-  <!-- תפריט פעולות ואימוג'ים בלחיצה על הודעה -->
   <div id="reactionPickerBackdrop" onclick="closeReactionPicker(event)">
     <div id="reactionPicker" onclick="event.stopPropagation()">
       <div class="react-emoji-row">
@@ -321,12 +330,17 @@
           <div style="font-size:0.78rem; color:var(--muted);">מחובר לצ'אט</div>
         </div>
       </div>
-      <button class="menu-item" type="button" onclick="openStatsFromMenu()">👥 משתמשים מחוברים</button>
       <button class="menu-item" type="button" onclick="openRenameFromMenu()">✏️ שינוי כינוי</button>
       <button class="menu-item" type="button" onclick="openReportFromMenu()">🚩 דיווח על משתמש</button>
       <button class="menu-item" type="button" onclick="toggleAdminFromMenu()">🔐 מצב מנהל (קוד)</button>
       <button class="menu-item hidden" id="menuReportsBtn" type="button" onclick="openReportsFromMenu()">📋 דיווחים למנהל</button>
       <button class="menu-item hidden" id="menuAdminDmsBtn" type="button" onclick="openAdminDmsFromMenu()">🕵️ צ'אטים פרטיים (מנהל)</button>
+
+      <div class="menu-section-title">👥 משתתפים בצ'אט (<span id="menuUsersCount">0</span>)</div>
+      <div class="participants-menu-list" id="menuParticipantsList">
+        <div style="font-size:0.82rem; color:var(--muted); padding:4px;">אין משתתפים מחוברים</div>
+      </div>
+
       <div class="menu-section-title">💬 שיחות פרטיות</div>
       <div class="dm-menu-list" id="menuDmList">
         <div style="font-size:0.82rem; color:var(--muted); padding:4px;">אין שיחות פרטיות פתוחות</div>
@@ -404,7 +418,7 @@
 
   <div class="modal-backdrop" id="statsModal">
     <div class="modal">
-      <h3 style="margin:0;">משתמשים מחוברים</h3>
+      <h3 style="margin:0;">משתתפים מחוברים</h3>
       <div id="usersList" style="display:flex; flex-direction:column; gap:6px;"></div>
       <button class="btn-sm" type="button" onclick="closeModals()">סגור</button>
     </div>
@@ -521,7 +535,6 @@
     let reactionTarget = null;
     let activeEmojiCategoryIdx = 0;
 
-    // --- בורר אימוג'ים מלא בסגנון וואטסאפ (ללא אימוג'ים בוטים) ---
     function renderWaEmojiPicker() {
       const catsEl = document.getElementById('waEmojiCats');
       const gridEl = document.getElementById('waEmojiGrid');
@@ -561,7 +574,6 @@
       closeReactionPicker();
     }
 
-    // --- תפריט פעולות ואימוג'ים בלחיצה על הודעה ---
     function openMessageMenu({ type, id, canDelete, replyData }) {
       reactionTarget = { type, id, canDelete, replyData };
       const replyBtn = document.getElementById('menuReplyMsgBtn');
@@ -732,6 +744,39 @@
       return btn;
     }
 
+    function renderMenuParticipants() {
+      const box = document.getElementById('menuParticipantsList');
+      const countEl = document.getElementById('menuUsersCount');
+      if (countEl) countEl.textContent = String(directory.length);
+      if (!box) return;
+      if (!directory.length) {
+        box.innerHTML = '<div style="font-size:0.82rem; color:var(--muted); padding:4px;">אין משתתפים מחוברים</div>';
+        return;
+      }
+      box.innerHTML = '';
+      directory.forEach((u) => {
+        const isMe = u.socketId === socket.id || (myNick && u.nick === myNick);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'participant-row';
+        const nameSpan = document.createElement('span');
+        nameSpan.textContent = `${u.name}${isMe ? ' (אתה)' : ''}`;
+        btn.appendChild(nameSpan);
+        if (!isMe) {
+          const tag = document.createElement('span');
+          tag.style.fontSize = '0.74rem';
+          tag.style.color = '#93c5fd';
+          tag.textContent = '💬 פרופיל';
+          btn.appendChild(tag);
+          btn.onclick = () => {
+            closeSideMenu();
+            openProfileModal({ id: u.socketId, nick: u.nick, emoji: u.emoji });
+          };
+        }
+        box.appendChild(btn);
+      });
+    }
+
     function renderDmMenuList() {
       const box = document.getElementById('menuDmList');
       if (!box) return;
@@ -886,15 +931,10 @@
     }
 
     document.getElementById('menuBtn').onclick = () => {
+      renderMenuParticipants();
       renderDmMenuList();
       document.getElementById('sideMenuBackdrop').style.display = 'flex';
     };
-
-    function openStatsFromMenu() {
-      closeSideMenu();
-      renderUsersList();
-      document.getElementById('statsModal').style.display = 'flex';
-    }
 
     function openReportFromMenu() {
       closeSideMenu();
@@ -931,6 +971,14 @@
       closeSideMenu();
       renderAdminDms();
       document.getElementById('adminDmsModal').style.display = 'flex';
+    }
+
+    function openRenameFromMenu() {
+      closeSideMenu();
+      const saved = loadSavedProfile();
+      document.getElementById('renameInput').value = saved ? saved.nick : nickInputEl.value;
+      document.getElementById('renameModal').style.display = 'flex';
+      document.getElementById('renameInput').focus();
     }
 
     document.getElementById('saveRenameBtn').onclick = () => {
@@ -1285,6 +1333,7 @@
           dmPeers[u.nick] = { nick: u.nick, emoji: u.emoji, socketId: u.socketId };
         }
       });
+      renderMenuParticipants();
       renderDmMenuList();
       document.getElementById('onlineCount').textContent = data.onlineCount;
       renderUsersList();
@@ -1334,6 +1383,7 @@
         activeAdminConvKey = null;
         showToast('יצאת ממצב מנהל.');
       }
+      renderMenuParticipants();
       renderDmMenuList();
       renderUsersList();
     });
