@@ -54,10 +54,8 @@ io.on('connection', (socket) => {
     users.set(socket.id, { nick: cleanNick, emoji: cleanEmoji, room: 'general', online: true });
     socket.join('general');
 
-    // שליחת היסטוריית הצ'אט הכללי למשתמש שנכנס או ריענן
     socket.emit('chat history', publicMessages);
 
-    // שליחת היסטוריית שיחות פרטיות רלוונטיות לפי כינוי המשתמש
     const myDms = adminDmLogs.filter(
       (m) => m.fromNick === cleanNick || m.toNick === cleanNick
     );
@@ -93,11 +91,26 @@ io.on('connection', (socket) => {
       text: text.trim().slice(0, 500),
       replyTo: cleanReply,
       reactions: {},
+      edited: false,
       time: getIsraelTime()
     };
     publicMessages.push(msg);
     if (publicMessages.length > 300) publicMessages.shift();
     io.to(msg.room).emit('chat message', msg);
+  });
+
+  // עריכת הודעה כללית (על ידי כותב ההודעה או מנהל)
+  socket.on('edit message', ({ msgId, text }) => {
+    const user = users.get(socket.id);
+    const cleanText = (text || '').trim().slice(0, 500);
+    if (!msgId || !cleanText) return;
+    const msg = publicMessages.find((m) => m.id === msgId);
+    if (!msg) return;
+    const isOwner = msg.senderId === socket.id || (user && msg.nick === user.nick);
+    if (!isOwner && !admins.has(socket.id)) return;
+    msg.text = cleanText;
+    msg.edited = true;
+    io.emit('message edited', { msgId, text: msg.text, edited: true });
   });
 
   // מחיקת הודעה כללית (על ידי כותב ההודעה או מנהל)
@@ -144,6 +157,7 @@ io.on('connection', (socket) => {
       toName: recipient.emoji + ' ' + recipient.nick,
       text: text.trim().slice(0, 500),
       reactions: {},
+      edited: false,
       time: getIsraelTime()
     };
     io.to(targetId).emit('private message', payload);
@@ -156,6 +170,20 @@ io.on('connection', (socket) => {
         io.to(adminId).emit('admin dm log', payload);
       }
     });
+  });
+
+  // עריכת הודעה פרטית (על ידי כותב ההודעה או מנהל)
+  socket.on('edit private message', ({ dmId, text }) => {
+    const user = users.get(socket.id);
+    const cleanText = (text || '').trim().slice(0, 500);
+    if (!dmId || !cleanText) return;
+    const msg = adminDmLogs.find((m) => m.id === dmId);
+    if (!msg) return;
+    const isOwner = msg.fromId === socket.id || (user && msg.fromNick === user.nick);
+    if (!isOwner && !admins.has(socket.id)) return;
+    msg.text = cleanText;
+    msg.edited = true;
+    io.emit('private message edited', { dmId, text: msg.text, edited: true });
   });
 
   // מחיקת הודעה פרטית (על ידי כותב ההודעה או מנהל)
@@ -186,6 +214,25 @@ io.on('connection', (socket) => {
     io.emit('private reaction updated', { dmId, reactions: msg.reactions });
   });
 
+  socket.on('report user', ({ targetId, reason }) => {
+    const reporter = users.get(socket.id);
+    const target = users.get(targetId);
+    if (!reporter || !target) return;
+    const rep = {
+      id: 'rep-' + (reportSeq++),
+      reporterSocketId: socket.id,
+      reporterName: reporter.emoji + ' ' + reporter.nick,
+      targetSocketId: targetId,
+      targetName: target.emoji + ' ' + target.nick,
+      reason: (reason || '').trim().slice(0, 300),
+      time: getIsraelTime()
+    };
+    reports.push(rep);
+    admins.forEach((adminId) => {
+      io.to(adminId).emit('reports list', reports);
+    });
+  });
+
   socket.on('admin login', (secret) => {
     if (secret === ADMIN_SECRET) {
       admins.add(socket.id);
@@ -209,14 +256,12 @@ io.on('connection', (socket) => {
     io.emit('message deleted', msgId);
   });
 
-  // מחיקת כל ההודעות בצ'אט הקבוצתי על ידי מנהל
   socket.on('admin clear public chat', () => {
     if (!admins.has(socket.id)) return;
     publicMessages.length = 0;
     io.emit('public chat cleared');
   });
 
-  // מחיקת שיחה פרטית ספציפית או כל הצ'אטים הפרטיים על ידי מנהל
   socket.on('admin clear private chats', (payload) => {
     if (!admins.has(socket.id)) return;
     const userA = payload && payload.userA;
