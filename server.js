@@ -209,6 +209,37 @@ io.on('connection', (socket) => {
     io.emit('message deleted', msgId);
   });
 
+  // מחיקת כל ההודעות בצ'אט הקבוצתי על ידי מנהל
+  socket.on('admin clear public chat', () => {
+    if (!admins.has(socket.id)) return;
+    publicMessages.length = 0;
+    io.emit('public chat cleared');
+  });
+
+  // מחיקת שיחה פרטית ספציפית או כל הצ'אטים הפרטיים על ידי מנהל
+  socket.on('admin clear private chats', (payload) => {
+    if (!admins.has(socket.id)) return;
+    const userA = payload && payload.userA;
+    const userB = payload && payload.userB;
+    if (userA && userB) {
+      const removedIds = [];
+      for (let i = adminDmLogs.length - 1; i >= 0; i--) {
+        const m = adminDmLogs[i];
+        const a = m.fromNick || m.fromName;
+        const b = m.toNick || m.toName;
+        const match = (a === userA && b === userB) || (a === userB && b === userA);
+        if (match) {
+          removedIds.push(m.id);
+          adminDmLogs.splice(i, 1);
+        }
+      }
+      io.emit('private conversation cleared', { userA, userB, removedIds });
+    } else {
+      adminDmLogs.length = 0;
+      io.emit('all private chats cleared');
+    }
+  });
+
   socket.on('admin kick', (targetId) => {
     if (!admins.has(socket.id)) return;
     const targetSocket = io.sockets.sockets.get(targetId);
