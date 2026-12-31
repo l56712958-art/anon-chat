@@ -1019,6 +1019,7 @@
     let currentGroup = null;
     let toastColor = localStorage.getItem('anonChatToastColor') || '#1e293b';
     let isLightTheme = localStorage.getItem('anonChatTheme') === 'light';
+    let notificationsMuted = localStorage.getItem('anonChatNotifMuted') === 'true';
     const publicTypingUsers = new Map();
     let publicTypingTimer = null;
     let pmTypingTimer = null;
@@ -1042,10 +1043,12 @@
         enableNotifBtn.textContent = '🔕 הדפדפן לא תומך בהתראות';
         return;
       }
-      if (Notification.permission === 'granted') {
-        enableNotifBtn.textContent = '🔔 התראות טלפון פעילות';
-      } else if (Notification.permission === 'denied') {
+      if (Notification.permission === 'denied') {
         enableNotifBtn.textContent = '🔕 התראות חסומות בהגדרות';
+      } else if (Notification.permission === 'granted' && !notificationsMuted) {
+        enableNotifBtn.textContent = '🔔 התראות טלפון פעילות (לחץ לכיבוי)';
+      } else if (Notification.permission === 'granted' && notificationsMuted) {
+        enableNotifBtn.textContent = '🔕 התראות טלפון כבויות (לחץ להפעלה)';
       } else {
         enableNotifBtn.textContent = '🔔 הפעל התראות טלפון';
       }
@@ -1057,7 +1060,21 @@
         showToast('הדפדפן לא תומך בהתראות');
         return;
       }
+      if (Notification.permission === 'granted') {
+        notificationsMuted = !notificationsMuted;
+        localStorage.setItem('anonChatNotifMuted', String(notificationsMuted));
+        updateNotifBtnState();
+        showToast(notificationsMuted ? 'התראות הטלפון כובו' : 'התראות הטלפון הופעלו!');
+        if (!notificationsMuted) {
+          try {
+            new Notification('צ\'אט אנונימי', { body: 'התראות הטלפון חזרו לפעול' });
+          } catch (e) {}
+        }
+        return;
+      }
       const permission = await Notification.requestPermission();
+      notificationsMuted = false;
+      localStorage.setItem('anonChatNotifMuted', 'false');
       updateNotifBtnState();
       if (permission === 'granted') {
         showToast('התראות טלפון הופעלו!');
@@ -1068,6 +1085,7 @@
     };
 
     function sendPhoneNotification(title, body) {
+      if (notificationsMuted) return;
       if (!('Notification' in window)) return;
       if (Notification.permission !== 'granted') return;
       if (document.visibilityState === 'visible') return;
@@ -1211,9 +1229,11 @@
       try {
         const p = JSON.parse(saved);
         if (p && p.nick) {
+          myNick = p.nick;
           myEmoji = p.emoji || '😀';
           document.getElementById('loginEmojiPreview').textContent = myEmoji;
           document.getElementById('nickInput').value = p.nick;
+          document.getElementById('loginScreen').classList.add('hidden');
           socket.emit('join chat', { nick: p.nick, emoji: myEmoji });
         }
       } catch (e) {}
