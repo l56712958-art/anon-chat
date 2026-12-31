@@ -22,6 +22,7 @@ const reports = [];
 const publicMessages = []; // היסטוריית הקבוצה הכללית
 const adminDmLogs = []; // היסטוריית הודעות פרטיות (גם למנהלים וגם לשחזור)
 const customGroups = new Map(); // קבוצות מרובות משתתפים
+const ALLOWED_STICKERS = new Set(['lol', 'heart', 'thumbsup', 'fire', 'wow', 'clap']);
 let reportSeq = 1;
 let msgSeq = 1;
 let dmSeq = 1;
@@ -149,11 +150,13 @@ io.on('connection', (socket) => {
     if (pendingTimer) {
       clearTimeout(pendingTimer);
       pendingDisconnects.delete(nickLower);
-      for (const [oldId, oldUser] of users.entries()) {
-        if (oldUser.nick.toLowerCase() === nickLower) {
-          users.delete(oldId);
-          admins.delete(oldId);
-        }
+    }
+
+    // ניקוי סוקטים ישנים לאותו כינוי למניעת "כינוי תפוס" ברענון
+    for (const [oldId, oldUser] of users.entries()) {
+      if (oldUser.nick.toLowerCase() === nickLower) {
+        users.delete(oldId);
+        admins.delete(oldId);
       }
     }
 
@@ -188,13 +191,12 @@ io.on('connection', (socket) => {
     users.delete(socket.id);
     admins.delete(socket.id);
     purgeUserData(targetNick, socket.id);
-    broadcastStats();
-    socket.emit('left chat');
-  });
-
-  socket.on('chat message', ({ room, text, replyTo }) => {
+  socket.on('chat message', ({ room, text, replyTo, stickerId }) => {
     const user = users.get(socket.id);
-    if (!user || !text || !text.trim()) return;
+    if (!user) return;
+    const cleanStickerId = stickerId && ALLOWED_STICKERS.has(stickerId) ? stickerId : null;
+    const cleanText = (text || '').trim().slice(0, 500);
+    if (!cleanText && !cleanStickerId) return;
     const cleanReply = replyTo && typeof replyTo === 'object' ? {
       id: String(replyTo.id || '').slice(0, 40),
       nick: String(replyTo.nick || '').slice(0, 20),
@@ -207,7 +209,8 @@ io.on('connection', (socket) => {
       nick: user.nick,
       emoji: user.emoji,
       room: room || 'general',
-      text: text.trim().slice(0, 500),
+      text: cleanText,
+      stickerId: cleanStickerId,
       replyTo: cleanReply,
       reactions: {},
       edited: false,
