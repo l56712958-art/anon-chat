@@ -366,10 +366,35 @@ io.on('connection', (socket) => {
 
   socket.on('admin kick', (targetId) => {
     if (!admins.has(socket.id)) return;
+    const targetUser = users.get(targetId);
+    const targetNick = targetUser ? targetUser.nick : null;
+
+    if (targetNick) {
+      knownUsers.delete(targetNick.toLowerCase());
+      for (let i = adminDmLogs.length - 1; i >= 0; i--) {
+        const m = adminDmLogs[i];
+        const a = m.fromNick || m.fromName;
+        const b = m.toNick || m.toName;
+        if (a === targetNick || b === targetNick) {
+          adminDmLogs.splice(i, 1);
+        }
+      }
+      io.emit('user purged', { nick: targetNick, socketId: targetId });
+      admins.forEach((adminId) => {
+        io.to(adminId).emit('admin dm history', adminDmLogs);
+      });
+    }
+
     const targetSocket = io.sockets.sockets.get(targetId);
     if (targetSocket) {
       targetSocket.emit('kicked', 'הוצאת מהצ׳אט על ידי מנהל.');
       targetSocket.disconnect(true);
+    }
+
+    if (targetUser) {
+      users.delete(targetId);
+      admins.delete(targetId);
+      broadcastStats();
     }
   });
 
