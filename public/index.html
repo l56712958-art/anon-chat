@@ -629,9 +629,10 @@
       background: var(--panel);
       border-top: 1px solid var(--border);
       padding: 8px 12px;
-      display: flex;
-      align-items: center;
-      justify-content: space-around;
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      max-height: 168px;
+      overflow-y: auto;
       gap: 8px;
     }
 
@@ -873,6 +874,24 @@
     <button class="sticker-btn" type="button" data-sticker="fire">🔥</button>
     <button class="sticker-btn" type="button" data-sticker="wow">😮</button>
     <button class="sticker-btn" type="button" data-sticker="clap">👏</button>
+    <button class="sticker-btn" type="button" data-sticker="love">😍</button>
+    <button class="sticker-btn" type="button" data-sticker="cry">😭</button>
+    <button class="sticker-btn" type="button" data-sticker="angry">😡</button>
+    <button class="sticker-btn" type="button" data-sticker="party">🥳</button>
+    <button class="sticker-btn" type="button" data-sticker="thinking">🤔</button>
+    <button class="sticker-btn" type="button" data-sticker="sleep">😴</button>
+    <button class="sticker-btn" type="button" data-sticker="mindblown">🤯</button>
+    <button class="sticker-btn" type="button" data-sticker="cool">😎</button>
+    <button class="sticker-btn" type="button" data-sticker="kiss">😘</button>
+    <button class="sticker-btn" type="button" data-sticker="pray">🙏</button>
+    <button class="sticker-btn" type="button" data-sticker="ok">👌</button>
+    <button class="sticker-btn" type="button" data-sticker="hundred">💯</button>
+    <button class="sticker-btn" type="button" data-sticker="rocket">🚀</button>
+    <button class="sticker-btn" type="button" data-sticker="sparkles">✨</button>
+    <button class="sticker-btn" type="button" data-sticker="poop">💩</button>
+    <button class="sticker-btn" type="button" data-sticker="ghost">👻</button>
+    <button class="sticker-btn" type="button" data-sticker="alien">👽</button>
+    <button class="sticker-btn" type="button" data-sticker="crown">👑</button>
   </div>
 
   <!-- פס תגובה -->
@@ -1051,7 +1070,25 @@
       thumbsup: '👍',
       fire: '🔥',
       wow: '😮',
-      clap: '👏'
+      clap: '👏',
+      love: '😍',
+      cry: '😭',
+      angry: '😡',
+      party: '🥳',
+      thinking: '🤔',
+      sleep: '😴',
+      mindblown: '🤯',
+      cool: '😎',
+      kiss: '😘',
+      pray: '🙏',
+      ok: '👌',
+      hundred: '💯',
+      rocket: '🚀',
+      sparkles: '✨',
+      poop: '💩',
+      ghost: '👻',
+      alien: '👽',
+      crown: '👑'
     };
 
     let myNick = '';
