@@ -14,9 +14,8 @@ const ADMIN_SECRET = process.env.ADMIN_SECRET || '1234';
 app.use(express.static(path.join(__dirname, 'public')));
 
 const users = new Map();
-const knownUsers = new Map(); // כל המשתמשים שנכנסו לצ'אט (גם לא מחוברים)
+const knownUsers = new Map(); // כל המשתמשים שנכנסו לצ'אט (כולל lastSeen)
 const bannedNicks = new Set(); // כינויים חסומים לצמיתות
-const bannedIps = new Set();   // כתובות IP חסומות לצמיתות
 const admins = new Set();
 const reports = [];
 const publicMessages = []; // היסטוריית הקבוצה הכללית
@@ -56,7 +55,8 @@ function getDirectory() {
       name: u.emoji + ' ' + u.nick,
       nick: u.nick,
       emoji: u.emoji,
-      online: false
+      online: false,
+      lastSeen: u.lastSeen || null
     });
   }
 
@@ -99,12 +99,7 @@ io.on('connection', (socket) => {
 
   socket.on('join chat', ({ nick, emoji }) => {
     const cleanNick = (nick || '').trim().slice(0, 20);
-    const clientIp = getClientIp(socket);
 
-    if (clientIp && bannedIps.has(clientIp)) {
-      socket.emit('join error', 'נחסמת לצמיתות מהצ׳אט ואינך יכול להתחבר יותר.');
-      return;
-    }
     if (!cleanNick) {
       socket.emit('join error', 'יש להזין כינוי לפני הכניסה לצ׳אט.');
       return;
@@ -124,7 +119,7 @@ io.on('connection', (socket) => {
 
     const cleanEmoji = emoji || '😀';
     users.set(socket.id, { nick: cleanNick, emoji: cleanEmoji, room: 'general', online: true });
-    knownUsers.set(cleanNick.toLowerCase(), { nick: cleanNick, emoji: cleanEmoji });
+    knownUsers.set(cleanNick.toLowerCase(), { nick: cleanNick, emoji: cleanEmoji, lastSeen: getIsraelTime() });
     socket.join('general');
 
     socket.emit('join success', { nick: cleanNick, emoji: cleanEmoji });
@@ -157,7 +152,7 @@ io.on('connection', (socket) => {
     const cleanEmoji = emoji || existing.emoji || '😀';
     knownUsers.delete(existing.nick.toLowerCase());
     users.set(socket.id, { ...existing, nick: cleanNick, emoji: cleanEmoji });
-    knownUsers.set(cleanNick.toLowerCase(), { nick: cleanNick, emoji: cleanEmoji });
+    knownUsers.set(cleanNick.toLowerCase(), { nick: cleanNick, emoji: cleanEmoji, lastSeen: getIsraelTime() });
     socket.emit('profile updated', { nick: cleanNick, emoji: cleanEmoji });
     broadcastStats();
   });
@@ -387,11 +382,6 @@ io.on('connection', (socket) => {
     const targetNick = targetUser ? targetUser.nick : null;
     const targetSocket = io.sockets.sockets.get(targetId);
 
-    if (targetSocket) {
-      const targetIp = getClientIp(targetSocket);
-      if (targetIp) bannedIps.add(targetIp);
-    }
-
     if (targetNick) {
       bannedNicks.add(targetNick.toLowerCase());
       knownUsers.delete(targetNick.toLowerCase());
@@ -440,6 +430,11 @@ io.on('connection', (socket) => {
   socket.on('disconnect', () => {
     const user = users.get(socket.id);
     if (user) {
+      knownUsers.set(user.nick.toLowerCase(), {
+        nick: user.nick,
+        emoji: user.emoji,
+        lastSeen: getIsraelTime()
+      });
       users.delete(socket.id);
       admins.delete(socket.id);
       broadcastStats();
