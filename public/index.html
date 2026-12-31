@@ -311,11 +311,11 @@
       </div>
 
       <button class="menu-item" type="button" id="toggleParticipantsBtn" onclick="toggleParticipantsCollapse()">
-        <span>👥 משתתפים מחוברים (<span id="menuUsersCount">0</span>)</span>
+        <span>👥 רשימת משתתפים (<span id="menuUsersCount">0</span>)</span>
         <span id="participantsChevron">▾</span>
       </button>
       <div class="participants-menu-list hidden" id="menuParticipantsList">
-        <div class="participant-row" style="color:var(--muted);">אין משתתפים מחוברים</div>
+        <div class="participant-row" style="color:var(--muted);">אין משתתפים</div>
       </div>
 
       <button class="menu-item" type="button" onclick="openRenameFromMenu()"><span>✏️ שינוי כינוי</span></button>
@@ -324,7 +324,6 @@
       <button class="menu-item hidden" id="menuReportsBtn" type="button" onclick="openReportsFromMenu()"><span>📋 דיווחים למנהל</span></button>
       <button class="menu-item hidden" id="menuAdminDmsBtn" type="button" onclick="openAdminDmsFromMenu()"><span>🕵️ צ'אטים פרטיים (מנהל)</span></button>
       <button class="menu-item admin-danger hidden" id="menuClearPublicBtn" type="button" onclick="adminClearPublicChat()"><span>🗑️ מחק כל ההודעות בצ'אט הקבוצתי</span></button>
-      <button class="menu-item admin-danger hidden" id="menuClearAllDmsBtn" type="button" onclick="adminClearAllPrivateChats()"><span>🗑️ מחק את כל הצ'אטים הפרטיים</span></button>
 
       <div class="menu-section-title">💬 שיחות פרטיות</div>
       <div class="dm-menu-list" id="menuDmList">
@@ -403,7 +402,7 @@
       <div id="dmSpyNotice" class="hidden" style="font-size:0.78rem; color:#fcd34d; background:#451a03; padding:6px 10px; border-radius:8px; text-align:center;">
         🕵️ צפייה סמויה במצב מנהל (קריאה בלבד)
       </div>
-      <button class="danger hidden" id="dmAdminDeleteConvBtn" type="button" style="padding:7px 12px; font-size:0.84rem;">🗑️ מחק שיחה פרטית זו (מנהל)</button>
+      <button class="danger" id="dmDeleteCurrentConvBtn" type="button" style="padding:7px 12px; font-size:0.84rem;">🗑️ מחק שיחה פרטית זו</button>
       <div id="dmMessages" style="height:260px; overflow-y:auto; background:#0f172a; border-radius:10px; padding:10px; display:flex; flex-direction:column; gap:8px;"></div>
       <div id="dmInputRow" style="display:flex; gap:6px;">
         <input type="text" id="dmInput" placeholder="הודעה פרטית..." style="margin:0;" />
@@ -415,7 +414,7 @@
 
   <div class="modal-backdrop" id="statsModal">
     <div class="modal">
-      <h3 style="margin:0;">משתתפים מחוברים</h3>
+      <h3 style="margin:0;">רשימת משתתפים</h3>
       <div id="usersList" style="display:flex; flex-direction:column; gap:6px;"></div>
       <button class="btn-sm" type="button" onclick="closeModals()">סגור</button>
     </div>
@@ -433,7 +432,6 @@
     <div class="modal" style="max-width:440px;">
       <h3 style="margin:0;">🕵️ צ'אטים פרטיים (מנהל סמוי)</h3>
       <div style="font-size:0.8rem; color:var(--muted);">לחץ על שיחה כדי להיכנס אליה באותה תצוגה</div>
-      <button class="danger" id="modalClearAllDmsBtn" type="button" onclick="adminClearAllPrivateChats()" style="padding:8px 12px; font-size:0.85rem;">🗑️ מחק את כל הצ'אטים הפרטיים</button>
       <div id="adminDmList" style="display:flex; flex-direction:column; gap:8px; max-height:55vh; overflow-y:auto;"></div>
       <button class="btn-sm" type="button" onclick="closeModals()">סגור</button>
     </div>
@@ -549,23 +547,15 @@
       socket.emit('admin clear public chat');
     }
 
-    function adminClearAllPrivateChats() {
-      if (!isAdmin) return;
-      if (!confirm('למחוק את כל הצ׳אטים הפרטיים?')) return;
-      closeSideMenu();
-      socket.emit('admin clear private chats', null);
-    }
-
-    document.getElementById('dmAdminDeleteConvBtn').onclick = () => {
-      if (!isAdmin) return;
+    document.getElementById('dmDeleteCurrentConvBtn').onclick = () => {
       if (!confirm('למחוק את השיחה הפרטית הזו?')) return;
-      if (activeAdminConvKey) {
+      if (isAdmin && activeAdminConvKey) {
         const conv = groupAdminConversations().find(c => c.key === activeAdminConvKey);
         if (conv) {
           socket.emit('admin clear private chats', { userA: conv.userANick, userB: conv.userBNick });
         }
-      } else if (activeDmPeerNick && myNick) {
-        socket.emit('admin clear private chats', { userA: myNick, userB: activeDmPeerNick });
+      } else if (activeDmPeerNick) {
+        socket.emit('delete private conversation', { peerNick: activeDmPeerNick });
       }
       closeModals();
     };
@@ -811,22 +801,24 @@
       if (countEl) countEl.textContent = String(directory.length);
       if (!box) return;
       if (!directory.length) {
-        box.innerHTML = '<div class="participant-row" style="color:var(--muted);">אין משתתפים מחוברים</div>';
+        box.innerHTML = '<div class="participant-row" style="color:var(--muted);">אין משתתפים</div>';
         return;
       }
       box.innerHTML = '';
       directory.forEach((u) => {
-        const isMe = u.socketId === socket.id || (myNick && u.nick === myNick);
+        const isMe = (socket.id && u.socketId === socket.id) || (myNick && u.nick === myNick);
+        const statusLabel = u.online ? ' • מחובר' : ' • לא מחובר';
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'participant-row';
         const nameSpan = document.createElement('span');
-        nameSpan.textContent = `${u.emoji || '😀'} ${u.nick}${isMe ? ' (אתה)' : ''}`;
+        nameSpan.textContent = `${u.emoji || '😀'} ${u.nick}${isMe ? ' (אתה)' : ''}${statusLabel}`;
+        if (!u.online) nameSpan.style.color = '#94a3b8';
         btn.appendChild(nameSpan);
         if (!isMe) {
           btn.onclick = () => {
             closeSideMenu();
-            openProfileModal({ id: u.socketId, nick: u.nick, emoji: u.emoji });
+            openProfileModal({ id: u.socketId, nick: u.nick, emoji: u.emoji, online: u.online });
           };
         }
         box.appendChild(btn);
@@ -895,8 +887,8 @@
       if (!user || !user.nick) return;
       activeAdminConvKey = null;
       activeDmPeerNick = user.nick;
-      const liveUser = directory.find(u => u.nick === user.nick);
-      activeDmUserId = liveUser ? liveUser.socketId : (user.id || null);
+      const liveUser = directory.find(u => u.nick === user.nick && u.online);
+      activeDmUserId = liveUser ? liveUser.socketId : null;
       dmPeers[user.nick] = {
         nick: user.nick,
         emoji: liveUser ? liveUser.emoji : (user.emoji || '💬'),
@@ -906,7 +898,6 @@
       renderDmMenuList();
       document.getElementById('dmTitle').textContent = `שיחה עם ${dmPeers[user.nick].emoji} ${dmPeers[user.nick].nick}`;
       document.getElementById('dmSpyNotice').classList.add('hidden');
-      document.getElementById('dmAdminDeleteConvBtn').classList.toggle('hidden', !isAdmin);
       document.getElementById('dmInputRow').classList.remove('hidden');
       closeModals();
       renderDm();
@@ -921,7 +912,6 @@
       activeAdminConvKey = convKey;
       document.getElementById('dmTitle').textContent = `${conv.userAName} ↔ ${conv.userBName}`;
       document.getElementById('dmSpyNotice').classList.remove('hidden');
-      document.getElementById('dmAdminDeleteConvBtn').classList.remove('hidden');
       document.getElementById('dmInputRow').classList.add('hidden');
       closeModals();
       renderAdminConvMessages(conv);
@@ -1428,7 +1418,7 @@
       }
       renderDmMenuList();
       renderAdminDms();
-      showToast('השיחה הפרטית נמחקה על ידי מנהל.');
+      showToast('השיחה הפרטית נמחקה.');
     });
 
     socket.on('all private chats cleared', () => {
@@ -1508,10 +1498,12 @@
       const box = document.getElementById('usersList');
       box.innerHTML = '';
       directory.forEach(u => {
+        const isMe = (socket.id && u.socketId === socket.id) || (myNick && u.nick === myNick);
         const row = document.createElement('div');
         row.className = 'list-item';
-        row.innerHTML = `<span>${u.name}${u.socketId === socket.id ? ' (אתה)' : ''}</span>`;
-        if (isAdmin && u.socketId !== socket.id) {
+        const statusText = u.online ? 'מחובר' : 'לא מחובר';
+        row.innerHTML = `<span>${u.name}${isMe ? ' (אתה)' : ''} <small style="color:#94a3b8;">• ${statusText}</small></span>`;
+        if (isAdmin && u.online && u.socketId && u.socketId !== socket.id) {
           const kick = document.createElement('button');
           kick.className = 'btn-sm';
           kick.style.background = '#ef4444';
@@ -1571,7 +1563,6 @@
       document.getElementById('menuReportsBtn').classList.toggle('hidden', !isAdmin);
       document.getElementById('menuAdminDmsBtn').classList.toggle('hidden', !isAdmin);
       document.getElementById('menuClearPublicBtn').classList.toggle('hidden', !isAdmin);
-      document.getElementById('menuClearAllDmsBtn').classList.toggle('hidden', !isAdmin);
       if (isAdmin) {
         showToast('מצב מנהל סמוי הופעל.');
       } else {
