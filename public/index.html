@@ -132,6 +132,7 @@
       border-top-right-radius: 14px; border-top-left-radius: 4px;
     }
     .msg-time { font-size: 0.7rem; opacity: 0.7; margin-top: 4px; display: block; }
+    .msg-actions { display: flex; gap: 6px; margin-top: 4px; }
     .reactions-row {
       display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px;
     }
@@ -174,16 +175,41 @@
     #reactionPicker {
       background: #0f172a; border: 1px solid var(--primary); border-radius: 16px;
       padding: 12px; display: flex; flex-direction: column; gap: 10px;
-      box-shadow: 0 12px 32px rgba(0,0,0,0.6); min-width: 260px; max-width: 92vw;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.6); min-width: 290px; max-width: 94vw;
     }
     .react-emoji-row {
-      display: flex; align-items: center; justify-content: space-around; gap: 6px;
+      display: flex; align-items: center; justify-content: space-between; gap: 4px;
       padding-bottom: 8px; border-bottom: 1px solid var(--border);
     }
     .react-choice {
-      background: transparent; font-size: 1.55rem; padding: 4px; border-radius: 50%;
+      background: transparent; font-size: 1.45rem; padding: 4px; border-radius: 50%;
     }
-    .react-choice:hover { background: #1e293b; transform: scale(1.2); }
+    .react-choice:hover { background: #1e293b; transform: scale(1.18); }
+    .react-plus-btn {
+      background: #1e293b; border: 1px solid var(--border); color: var(--text);
+      width: 34px; height: 34px; border-radius: 50%; font-size: 1.25rem;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .react-plus-btn.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .wa-emoji-panel {
+      display: flex; flex-direction: column; gap: 8px;
+      max-height: 240px; overflow-y: auto; padding-top: 4px;
+    }
+    .wa-cat-tabs {
+      display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px;
+    }
+    .wa-cat-tab {
+      background: #1e293b; color: var(--muted); padding: 5px 10px;
+      border-radius: 99px; font-size: 0.78rem; white-space: nowrap;
+    }
+    .wa-cat-tab.active { background: var(--primary); color: #fff; }
+    .wa-emoji-grid {
+      display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px;
+    }
+    .wa-emoji-item {
+      background: transparent; font-size: 1.35rem; padding: 5px; border-radius: 8px;
+    }
+    .wa-emoji-item:hover { background: #1e293b; }
     .msg-menu-actions {
       display: flex; flex-direction: column; gap: 6px;
     }
@@ -258,6 +284,11 @@
         <button class="react-choice" type="button" data-emoji="😮">😮</button>
         <button class="react-choice" type="button" data-emoji="😢">😢</button>
         <button class="react-choice" type="button" data-emoji="🙏">🙏</button>
+        <button class="react-plus-btn" id="openFullEmojisBtn" type="button" title="כל האימוג'ים" aria-label="כל האימוג'ים">+</button>
+      </div>
+      <div id="waEmojiPanel" class="wa-emoji-panel hidden">
+        <div class="wa-cat-tabs" id="waEmojiCats"></div>
+        <div class="wa-emoji-grid" id="waEmojiGrid"></div>
       </div>
       <div class="msg-menu-actions">
         <button class="msg-menu-btn hidden" id="menuReplyMsgBtn" type="button">↩ הגב להודעה</button>
@@ -426,7 +457,26 @@
       '⚽','🏀','🎮','🎲','🎸','🎧','🎨','🚀','🛸','💎','🎈','🎉'
     ];
 
-    const blockedEmojis = new Set(['🖕', '🤬', '💩', '🔞']);
+    const blockedEmojis = new Set(['🖕', '🤬', '💩', '🔞', '🖕🏻', '🖕🏼', '🖕🏽', '🖕🏾', '🖕🏿', '🍆', '💦', '👅', '🍑', '👙', '🩲', '🪢', '🔪', '🔫', '💣', '🧨', '☠️', '💀']);
+
+    const emojiCategories = [
+      {
+        label: 'פרצופים',
+        items: ['😀','😃','😄','😁','😆','😅','🤣','😂','🙂','😉','😊','😇','🥰','😍','🤩','😘','😋','😛','😜','🤪','🤗','🤭','🤔','🤐','🤨','😐','😑','😶','😏','🙄','😬','😌','😔','😪','🤤','😴','🥳','🥸','😎','🤓','🧐','😮','😯','😲','😳','🥺','😢','😭','😤','😡','🤯','🥶','🥵']
+      },
+      {
+        label: 'ידיים ולבבות',
+        items: ['👍','👎','👏','🙌','🤝','🫶','❤️','🧡','💛','💚','💙','💜','🖤','🤍','🤎','💖','💘','💝','🙏','✌️','🤞','🤟','🤘','👌','🤌','🤏','✋','🖐️','🖖','👋','💪']
+      },
+      {
+        label: 'חיות וטבע',
+        items: ['🐶','🐱','🐭','🐹','🐰','🦊','🐻','🐼','🐨','🐯','🦁','🐮','🐷','🐸','🐵','🐔','🐧','🐦','🐤','🦆','🦅','🦉','🦇','🐺','🦄','🐝','🦋','🐢','🐍','🐙','🐬','🐳','🦈','🦖','🌸','🌻','🌹','🌵','🌴','🍀','🌈','☀️','🌙','⭐','⚡','🔥','💧','❄️']
+      },
+      {
+        label: 'אוכל ופעילויות',
+        items: ['🍎','🍓','🍒','🍉','🥑','🍕','🍔','🍟','🌮','🍩','🍪','🍰','☕','🍵','🥤','⚽','🏀','🎾','🏐','🏓','🎮','🎲','🎸','🎧','🎨','🚀','🛸','💎','🎈','🎉','🏆','🥇','🎯']
+      }
+    ];
 
     function loadSavedProfile() {
       try {
@@ -462,13 +512,54 @@
     let activeDmPeerNick = null;
     let activeDmUserId = null;
     let activeAdminConvKey = null;
-    let dmHistory = {}; // key = peerNick
-    let dmPeers = {}; // key = peerNick -> { nick, emoji, socketId }
-    let dmUnread = {}; // key = peerNick
+    let dmHistory = {};
+    let dmPeers = {};
+    let dmUnread = {};
     let currentReports = [];
     let adminDmLogs = [];
     let replyingTo = null;
-    let reactionTarget = null; // { type: 'public'|'dm', id, canDelete, replyData }
+    let reactionTarget = null;
+    let activeEmojiCategoryIdx = 0;
+
+    // --- בורר אימוג'ים מלא בסגנון וואטסאפ (ללא אימוג'ים בוטים) ---
+    function renderWaEmojiPicker() {
+      const catsEl = document.getElementById('waEmojiCats');
+      const gridEl = document.getElementById('waEmojiGrid');
+      catsEl.innerHTML = '';
+      gridEl.innerHTML = '';
+
+      emojiCategories.forEach((cat, idx) => {
+        const tab = document.createElement('button');
+        tab.type = 'button';
+        tab.className = 'wa-cat-tab' + (idx === activeEmojiCategoryIdx ? ' active' : '');
+        tab.textContent = cat.label;
+        tab.onclick = () => {
+          activeEmojiCategoryIdx = idx;
+          renderWaEmojiPicker();
+        };
+        catsEl.appendChild(tab);
+      });
+
+      const currentCat = emojiCategories[activeEmojiCategoryIdx] || emojiCategories[0];
+      currentCat.items.filter((em) => !blockedEmojis.has(em)).forEach((em) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'wa-emoji-item';
+        btn.textContent = em;
+        btn.onclick = () => applyReactionEmoji(em);
+        gridEl.appendChild(btn);
+      });
+    }
+
+    function applyReactionEmoji(emoji) {
+      if (!reactionTarget || !emoji || blockedEmojis.has(emoji)) return;
+      if (reactionTarget.type === 'public') {
+        socket.emit('toggle reaction', { msgId: reactionTarget.id, emoji });
+      } else {
+        socket.emit('toggle private reaction', { dmId: reactionTarget.id, emoji });
+      }
+      closeReactionPicker();
+    }
 
     // --- תפריט פעולות ואימוג'ים בלחיצה על הודעה ---
     function openMessageMenu({ type, id, canDelete, replyData }) {
@@ -477,14 +568,32 @@
       const deleteBtn = document.getElementById('menuDeleteMsgBtn');
       replyBtn.classList.toggle('hidden', !replyData);
       deleteBtn.classList.toggle('hidden', !canDelete);
+      document.getElementById('waEmojiPanel').classList.add('hidden');
+      document.getElementById('openFullEmojisBtn').classList.remove('active');
       document.getElementById('reactionPickerBackdrop').style.display = 'flex';
     }
 
     function closeReactionPicker(e) {
       if (e && e.target !== e.currentTarget) return;
       reactionTarget = null;
+      document.getElementById('waEmojiPanel').classList.add('hidden');
+      document.getElementById('openFullEmojisBtn').classList.remove('active');
       document.getElementById('reactionPickerBackdrop').style.display = 'none';
     }
+
+    document.getElementById('openFullEmojisBtn').onclick = () => {
+      const panel = document.getElementById('waEmojiPanel');
+      const btn = document.getElementById('openFullEmojisBtn');
+      const isHidden = panel.classList.contains('hidden');
+      if (isHidden) {
+        renderWaEmojiPicker();
+        panel.classList.remove('hidden');
+        btn.classList.add('active');
+      } else {
+        panel.classList.add('hidden');
+        btn.classList.remove('active');
+      }
+    };
 
     document.getElementById('menuReplyMsgBtn').onclick = () => {
       if (reactionTarget && reactionTarget.replyData) {
@@ -504,16 +613,7 @@
     };
 
     document.querySelectorAll('.react-choice').forEach((btn) => {
-      btn.onclick = () => {
-        if (!reactionTarget) return;
-        const emoji = btn.dataset.emoji;
-        if (reactionTarget.type === 'public') {
-          socket.emit('toggle reaction', { msgId: reactionTarget.id, emoji });
-        } else {
-          socket.emit('toggle private reaction', { dmId: reactionTarget.id, emoji });
-        }
-        closeReactionPicker();
-      };
+      btn.onclick = () => applyReactionEmoji(btn.dataset.emoji);
     });
 
     function attachMessageMenuTrigger(el, meta) {
@@ -980,9 +1080,24 @@
       reactRow.dataset.reactFor = msg.id;
       renderReactionsRow(reactRow, msg.reactions, 'public', msg.id);
 
+      const actions = document.createElement('div');
+      actions.className = 'msg-actions';
+      const replyBtn = document.createElement('button');
+      replyBtn.type = 'button';
+      replyBtn.className = 'btn-sm';
+      replyBtn.textContent = '↩ הגב';
+      replyBtn.onclick = () => setReplyTarget({
+        id: msg.id,
+        nick: msg.nick,
+        emoji: msg.emoji,
+        text: msg.text
+      });
+      actions.appendChild(replyBtn);
+
       wrap.appendChild(meta);
       wrap.appendChild(bubble);
       wrap.appendChild(reactRow);
+      wrap.appendChild(actions);
       const m = document.getElementById('messages');
       m.appendChild(wrap);
       m.scrollTop = m.scrollHeight;
