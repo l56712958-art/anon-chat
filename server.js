@@ -16,9 +16,11 @@ app.use(express.static(path.join(__dirname, 'public')));
 const users = new Map();
 const admins = new Set();
 const reports = [];
-const adminDmLogs = [];
+const publicMessages = []; // היסטוריית הקבוצה הכללית
+const adminDmLogs = []; // היסטוריית הודעות פרטיות (גם למנהלים וגם לשחזור)
 let reportSeq = 1;
 let msgSeq = 1;
+let dmSeq = 1;
 
 function getDirectory() {
   return Array.from(users.entries()).map(([socketId, u]) => ({
@@ -37,12 +39,30 @@ function broadcastStats() {
   });
 }
 
+function getIsraelTime() {
+  return new Date().toLocaleTimeString('he-IL', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Asia/Jerusalem'
+  });
+}
+
 io.on('connection', (socket) => {
   socket.on('join chat', ({ nick, emoji }) => {
     const cleanNick = (nick || 'אנונימי').trim().slice(0, 20);
     const cleanEmoji = emoji || '😀';
     users.set(socket.id, { nick: cleanNick, emoji: cleanEmoji, room: 'general', online: true });
     socket.join('general');
+
+    // שליחת היסטוריית הצ'אט הכללי למשתמש שנכנס או ריענן
+    socket.emit('chat history', publicMessages);
+
+    // שליחת היסטוריית שיחות פרטיות רלוונטיות לפי כינוי המשתמש
+    const myDms = adminDmLogs.filter(
+      (m) => m.fromNick === cleanNick || m.toNick === cleanNick
+    );
+    socket.emit('private history', myDms);
+
     broadcastStats();
   });
 
@@ -72,9 +92,40 @@ io.on('connection', (socket) => {
       room: room || 'general',
       text: text.trim().slice(0, 500),
       replyTo: cleanReply,
-      time: new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' })
+      reactions: {},
+      time: getIsraelTime()
     };
+    publicMessages.push(msg);
+    if (publicMessages.length > 300) publicMessages.shift();
     io.to(msg.room).emit('chat message', msg);
+  });
+
+  // מחיקת הודעה כללית (על ידי כותב ההודעה או מנהל)
+  socket.on('delete message', (msgId) => {
+    const user = users.get(socket.id);
+    const idx = publicMessages.findIndex((m) => m.id === msgId);
+    if (idx === -1) return;
+    const msg = publicMessages[idx];
+    const isOwner = msg.senderId === socket.id || (user && msg.nick === user.nick);
+    if (!isOwner && !admins.has(socket.id)) return;
+    publicMessages.splice(idx, 1);
+    io.emit('message deleted', msgId);
+  });
+
+  // תגובת אימוג'י להודעה כללית
+  socket.on('toggle reaction', ({ msgId, emoji }) => {
+    const user = users.get(socket.id);
+    if (!user || !msgId || !emoji) return;
+    const msg = publicMessages.find((m) => m.id === msgId);
+    if (!msg) return;
+    if (!msg.reactions) msg.reactions = {};
+    const key = user.nick;
+    if (msg.reactions[key] === emoji) {
+      delete msg.reactions[key];
+    } else {
+      msg.reactions[key] = emoji;
+    }
+    io.emit('reaction updated', { msgId, reactions: msg.reactions });
   });
 
   socket.on('private message', ({ targetId, text }) => {
@@ -82,24 +133,57 @@ io.on('connection', (socket) => {
     if (!sender || !text || !text.trim() || !users.has(targetId)) return;
     const recipient = users.get(targetId);
     const payload = {
+      id: 'dm-' + (dmSeq++),
       fromId: socket.id,
+      fromNick: sender.nick,
+      fromEmoji: sender.emoji,
       fromName: sender.emoji + ' ' + sender.nick,
       toId: targetId,
-      toName: recipient ? (recipient.emoji + ' ' + recipient.nick) : targetId,
+      toNick: recipient.nick,
+      toEmoji: recipient.emoji,
+      toName: recipient.emoji + ' ' + recipient.nick,
       text: text.trim().slice(0, 500),
-      time: new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' })
+      reactions: {},
+      time: getIsraelTime()
     };
     io.to(targetId).emit('private message', payload);
     socket.emit('private message', payload);
 
-    // שידור למנהלים מחוברים (ללא שידור כפול אם מנהל משתתף בשיחה)
     adminDmLogs.push(payload);
-    if (adminDmLogs.length > 200) adminDmLogs.shift();
+    if (adminDmLogs.length > 300) adminDmLogs.shift();
     admins.forEach((adminId) => {
       if (adminId !== socket.id && adminId !== targetId) {
         io.to(adminId).emit('admin dm log', payload);
       }
     });
+  });
+
+  // מחיקת הודעה פרטית (על ידי כותב ההודעה או מנהל)
+  socket.on('delete private message', (dmId) => {
+    const user = users.get(socket.id);
+    const idx = adminDmLogs.findIndex((m) => m.id === dmId);
+    if (idx === -1) return;
+    const msg = adminDmLogs[idx];
+    const isOwner = msg.fromId === socket.id || (user && msg.fromNick === user.nick);
+    if (!isOwner && !admins.has(socket.id)) return;
+    adminDmLogs.splice(idx, 1);
+    io.emit('private message deleted', dmId);
+  });
+
+  // תגובת אימוג'י להודעה פרטית
+  socket.on('toggle private reaction', ({ dmId, emoji }) => {
+    const user = users.get(socket.id);
+    if (!user || !dmId || !emoji) return;
+    const msg = adminDmLogs.find((m) => m.id === dmId);
+    if (!msg) return;
+    if (!msg.reactions) msg.reactions = {};
+    const key = user.nick;
+    if (msg.reactions[key] === emoji) {
+      delete msg.reactions[key];
+    } else {
+      msg.reactions[key] = emoji;
+    }
+    io.emit('private reaction updated', { dmId, reactions: msg.reactions });
   });
 
   socket.on('admin login', (secret) => {
@@ -120,6 +204,8 @@ io.on('connection', (socket) => {
 
   socket.on('admin delete', (msgId) => {
     if (!admins.has(socket.id)) return;
+    const idx = publicMessages.findIndex((m) => m.id === msgId);
+    if (idx !== -1) publicMessages.splice(idx, 1);
     io.emit('message deleted', msgId);
   });
 
