@@ -1034,14 +1034,14 @@
     let publicTypingTimer = null;
     let pmTypingTimer = null;
 
-    // מעקב אחרי ההודעה האחרונה שנקראה — בנפרד לכל משתמש ב-localStorage
     let lastReadMsgId = null;
     let unreadCountWhileScrolled = 0;
     let isProgrammaticScroll = false;
+    let hasInitialScroll = false;
 
     function getLastReadStorageKey() {
-      const userKey = (myNick || 'guest').trim().toLowerCase();
-      return 'anonChatLastRead_' + userKey;
+      const keyNick = (myNick || 'guest').trim().toLowerCase();
+      return 'anonChatLastRead_' + encodeURIComponent(keyNick);
     }
 
     function loadLastReadMsgId() {
@@ -1058,63 +1058,6 @@
       try {
         localStorage.setItem(getLastReadStorageKey(), msgId);
       } catch (e) {}
-    }
-
-    function updateLastReadFromViewport() {
-      const container = document.getElementById('messages');
-      if (!container || !publicMessages.length) return;
-      const rows = Array.from(container.querySelectorAll('.msg-row[data-msg-id]'));
-      if (!rows.length) return;
-
-      const containerRect = container.getBoundingClientRect();
-      let candidateId = null;
-
-      for (const row of rows) {
-        const rect = row.getBoundingClientRect();
-        if (rect.top <= containerRect.bottom - 8) {
-          candidateId = row.getAttribute('data-msg-id');
-        }
-      }
-
-      if (candidateId) {
-        saveLastReadMsgId(candidateId);
-        if (isNearBottom(container)) {
-          unreadCountWhileScrolled = 0;
-          updateScrollButtonUI();
-        }
-      }
-    }
-
-    function updateScrollButtonUI() {
-      const container = document.getElementById('messages');
-      const btn = document.getElementById('scrollBottomBtn');
-      const badge = document.getElementById('scrollUnreadBadge');
-      const nearBottom = isNearBottom(container);
-
-      const hasAnchor = Boolean(
-        lastReadMsgId && container.querySelector('.msg-row[data-msg-id="' + CSS.escape(lastReadMsgId) + '"]')
-      );
-
-      if (nearBottom && unreadCountWhileScrolled === 0) {
-        btn.classList.add('hidden');
-        btn.classList.remove('has-unread');
-        badge.classList.add('hidden');
-        return;
-      }
-
-      btn.classList.remove('hidden');
-      if (unreadCountWhileScrolled > 0) {
-        btn.classList.add('has-unread');
-        badge.textContent = String(unreadCountWhileScrolled);
-        badge.classList.remove('hidden');
-      } else {
-        btn.classList.remove('has-unread');
-        badge.classList.add('hidden');
-      }
-
-      btn.title = hasAnchor
-        ? 'חזור להודעה האחרונה שקראת'
-        : 'גלול לתחתית הצ׳אט';
     }
 
     if (isLightTheme) {
@@ -1157,11 +1100,6 @@
         localStorage.setItem('anonChatNotifMuted', String(notificationsMuted));
         updateNotifBtnState();
         showToast(notificationsMuted ? 'התראות הטלפון כובו' : 'התראות הטלפון הופעלו!');
-        if (!notificationsMuted) {
-          try {
-            new Notification('צ\'אט אנונימי', { body: 'התראות הטלפון חזרו לפעול' });
-          } catch (e) {}
-        }
         return;
       }
       const permission = await Notification.requestPermission();
@@ -1171,19 +1109,13 @@
       if (permission === 'granted') {
         showToast('התראות טלפון הופעלו!');
         new Notification('צ\'אט אנונימי', { body: 'תקבל התראה כאן כשישלחו הודעה חדשה' });
-      } else {
-        showToast('לא ניתן להפעיל התראות ללא אישור');
       }
     };
 
     function sendPhoneNotification(title, body) {
-      if (notificationsMuted) return;
-      if (!('Notification' in window)) return;
-      if (Notification.permission !== 'granted') return;
+      if (notificationsMuted || !('Notification' in window) || Notification.permission !== 'granted') return;
       if (document.visibilityState === 'visible') return;
-      try {
-        new Notification(title, { body });
-      } catch (e) {}
+      try { new Notification(title, { body }); } catch (e) {}
     }
 
     function initToastColorPicker() {
@@ -1211,13 +1143,8 @@
       t._timer = setTimeout(() => t.classList.add('hidden'), 3000);
     }
 
-    function openModal(id) {
-      document.getElementById(id).classList.remove('hidden');
-    }
-
-    function closeModal(id) {
-      document.getElementById(id).classList.add('hidden');
-    }
+    function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+    function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
 
     function openMenu() {
       document.getElementById('sideMenu').classList.remove('hidden');
@@ -1233,15 +1160,8 @@
 
     function toggleParticipantsCollapse() {
       isParticipantsOpen = !isParticipantsOpen;
-      const list = document.getElementById('menuParticipantsList');
-      const chev = document.getElementById('participantsChevron');
-      if (isParticipantsOpen) {
-        list.classList.remove('hidden');
-        chev.textContent = '▴';
-      } else {
-        list.classList.add('hidden');
-        chev.textContent = '▾';
-      }
+      document.getElementById('menuParticipantsList').classList.toggle('hidden', !isParticipantsOpen);
+      document.getElementById('participantsChevron').textContent = isParticipantsOpen ? '▴' : '▾';
     }
 
     function toggleLoginEmojiPicker() {
@@ -1261,10 +1181,7 @@
           btn.type = 'button';
           btn.className = 'emoji-tab' + (cat === activeCat ? ' active' : '');
           btn.textContent = cat;
-          btn.onclick = () => {
-            activeCat = cat;
-            render();
-          };
+          btn.onclick = () => { activeCat = cat; render(); };
           tabsEl.appendChild(btn);
         });
         gridEl.innerHTML = '';
@@ -1284,14 +1201,8 @@
       myEmoji = em;
       document.getElementById('loginEmojiPreview').textContent = em;
     });
-
-    buildEmojiPicker('renameEmojiTabs', 'renameEmojiGrid', (em) => {
-      renameEmoji = em;
-    });
-
-    buildEmojiPicker('msgReactionTabs', 'msgReactionGrid', (em) => {
-      sendReactionFromModal(em);
-    });
+    buildEmojiPicker('renameEmojiTabs', 'renameEmojiGrid', (em) => { renameEmoji = em; });
+    buildEmojiPicker('msgReactionTabs', 'msgReactionGrid', (em) => { sendReactionFromModal(em); });
 
     function toggleFullReactionPicker() {
       document.getElementById('msgReactionPicker').classList.toggle('hidden');
@@ -1299,12 +1210,7 @@
 
     function joinChatWithProfile() {
       const nickVal = document.getElementById('nickInput').value.trim();
-      if (!nickVal) {
-        showToast('יש להזין כינוי לפני הכניסה');
-        return;
-      }
-      myNick = nickVal;
-      loadLastReadMsgId();
+      if (!nickVal) { showToast('יש להזין כינוי לפני הכניסה'); return; }
       socket.emit('join chat', { nick: nickVal, emoji: myEmoji });
     }
 
@@ -1362,19 +1268,6 @@
       document.getElementById('loginScreen').classList.remove('hidden');
     });
 
-    socket.on('profile updated', ({ nick, emoji }) => {
-      myNick = nick;
-      myEmoji = emoji;
-      loadLastReadMsgId();
-      localStorage.setItem('anonChatProfile', JSON.stringify({ nick, emoji }));
-      document.getElementById('menuAvatar').textContent = emoji;
-      document.getElementById('menuNick').textContent = nick;
-      closeModal('renameModal');
-      showToast('הכינוי עודכן בהצלחה');
-    });
-
-    socket.on('profile error', (msg) => showToast(msg));
-
     socket.on('kicked', (msg) => {
       localStorage.removeItem('anonChatProfile');
       alert(msg || 'נחסמת מהצ\'אט');
@@ -1403,14 +1296,10 @@
         left.textContent = (u.emoji || '😀') + ' ' + u.nick + (isMe ? ' (אתה)' : '');
         const badge = document.createElement('span');
         badge.className = 'status-dot ' + (u.online ? 'online' : 'offline');
-        badge.textContent = u.online
-          ? 'מחובר'
-          : (u.lastSeen ? 'נראה לאחרונה ' + u.lastSeen : 'לא מחובר');
+        badge.textContent = u.online ? 'מחובר' : (u.lastSeen ? 'נראה לאחרונה ' + u.lastSeen : 'לא מחובר');
         row.appendChild(left);
         row.appendChild(badge);
-        if (!isMe) {
-          row.onclick = () => openUserAction(u);
-        }
+        if (!isMe) row.onclick = () => openUserAction(u);
         list.appendChild(row);
       });
     }
@@ -1444,10 +1333,99 @@
       }
     };
 
+    const messagesContainer = document.getElementById('messages');
+    const scrollBottomBtn = document.getElementById('scrollBottomBtn');
+    const scrollUnreadBadge = document.getElementById('scrollUnreadBadge');
+
+    function isNearBottom(el) {
+      return el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+    }
+
+    function updateLastReadFromViewport() {
+      if (isProgrammaticScroll) return;
+      const rows = messagesContainer.querySelectorAll('.msg-row[data-msg-id]');
+      if (!rows.length) return;
+      const containerRect = messagesContainer.getBoundingClientRect();
+      let candidateId = null;
+
+      rows.forEach((row) => {
+        const rect = row.getBoundingClientRect();
+        if (rect.top <= containerRect.bottom - 16) {
+          candidateId = row.getAttribute('data-msg-id');
+        }
+      });
+
+      if (candidateId) {
+        saveLastReadMsgId(candidateId);
+        if (isNearBottom(messagesContainer)) {
+          unreadCountWhileScrolled = 0;
+        }
+      }
+      updateScrollButtonUI();
+    }
+
+    function updateScrollButtonUI() {
+      const container = document.getElementById('messages');
+      const btn = document.getElementById('scrollBottomBtn');
+      const nearBottom = isNearBottom(container);
+      const hasAnchor = Boolean(
+        lastReadMsgId && container.querySelector('.msg-row[data-msg-id="' + CSS.escape(lastReadMsgId) + '"]')
+      );
+
+      if (!hasAnchor && nearBottom && unreadCountWhileScrolled === 0) {
+        btn.classList.add('hidden');
+        btn.classList.remove('has-unread');
+        scrollUnreadBadge.classList.add('hidden');
+        return;
+      }
+
+      btn.classList.remove('hidden');
+      if (unreadCountWhileScrolled > 0) {
+        btn.classList.add('has-unread');
+        scrollUnreadBadge.textContent = String(unreadCountWhileScrolled);
+        scrollUnreadBadge.classList.remove('hidden');
+      } else {
+        btn.classList.remove('has-unread');
+        scrollUnreadBadge.classList.add('hidden');
+      }
+      btn.title = hasAnchor ? 'חזור להודעה האחרונה שקראת' : 'גלול לתחתית הצ׳אט';
+    }
+
+    messagesContainer.addEventListener('scroll', () => {
+      updateLastReadFromViewport();
+    });
+
+    scrollBottomBtn.onclick = () => {
+      const targetRow = lastReadMsgId
+        ? messagesContainer.querySelector('.msg-row[data-msg-id="' + CSS.escape(lastReadMsgId) + '"]')
+        : null;
+
+      isProgrammaticScroll = true;
+      if (targetRow) {
+        targetRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        messagesContainer.querySelectorAll('.msg-row.last-read-highlight').forEach((el) => {
+          el.classList.remove('last-read-highlight');
+        });
+        targetRow.classList.add('last-read-highlight');
+        setTimeout(() => targetRow.classList.remove('last-read-highlight'), 1800);
+        showToast('חזרת להודעה האחרונה שקראת');
+      } else {
+        messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        if (publicMessages.length) {
+          saveLastReadMsgId(publicMessages[publicMessages.length - 1].id);
+        }
+      }
+
+      unreadCountWhileScrolled = 0;
+      updateScrollButtonUI();
+      setTimeout(() => { isProgrammaticScroll = false; }, 450);
+    };
+
     socket.on('chat history', (msgs) => {
       publicMessages = msgs || [];
       unreadCountWhileScrolled = 0;
-      renderPublicMessages();
+      renderPublicMessages(!hasInitialScroll && !lastReadMsgId);
+      hasInitialScroll = true;
       if (publicMessages.length && !lastReadMsgId) {
         saveLastReadMsgId(publicMessages[publicMessages.length - 1].id);
       }
@@ -1457,11 +1435,11 @@
     socket.on('chat message', (msg) => {
       const wasNearBottom = isNearBottom(messagesContainer);
       publicMessages.push(msg);
-      renderPublicMessages(wasNearBottom || msg.nick === myNick);
+      renderPublicMessages(wasNearBottom && msg.nick === myNick);
 
       if (!wasNearBottom && msg.nick !== myNick) {
         unreadCountWhileScrolled += 1;
-      } else {
+      } else if (wasNearBottom) {
         saveLastReadMsgId(msg.id);
         unreadCountWhileScrolled = 0;
       }
@@ -1474,11 +1452,7 @@
 
     socket.on('message edited', ({ msgId, text, edited }) => {
       const m = publicMessages.find((x) => x.id === msgId);
-      if (m) {
-        m.text = text;
-        m.edited = edited;
-        renderPublicMessages(false);
-      }
+      if (m) { m.text = text; m.edited = edited; renderPublicMessages(false); }
     });
 
     socket.on('message deleted', (msgId) => {
@@ -1488,16 +1462,14 @@
 
     socket.on('reaction updated', ({ msgId, reactions }) => {
       const m = publicMessages.find((x) => x.id === msgId);
-      if (m) {
-        m.reactions = reactions;
-        renderPublicMessages(false);
-      }
+      if (m) { m.reactions = reactions; renderPublicMessages(false); }
     });
 
     socket.on('public chat cleared', () => {
       publicMessages = [];
+      lastReadMsgId = null;
       unreadCountWhileScrolled = 0;
-      renderPublicMessages(true);
+      renderPublicMessages(false);
       updateScrollButtonUI();
       showToast('ההיסטוריה בקבוצה הראשית נמחקה');
     });
@@ -1516,69 +1488,20 @@
         const pill = document.createElement('span');
         pill.className = 'reaction-pill';
         pill.textContent = em + (usersList.length > 1 ? ' ' + usersList.length : '');
-        if (canSeeReactors) {
-          pill.title = 'מאת: ' + usersList.join(', ');
-        }
+        if (canSeeReactors) pill.title = 'מאת: ' + usersList.join(', ');
         pill.onclick = (e) => {
           e.stopPropagation();
-          if (canSeeReactors) {
-            showToast(em + ' מאת: ' + usersList.join(', '));
-          }
-          if (isPrivate) {
-            socket.emit('toggle private reaction', { dmId: id, emoji: em });
-          } else {
-            socket.emit('toggle reaction', { msgId: id, emoji: em });
-          }
+          if (canSeeReactors) showToast(em + ' מאת: ' + usersList.join(', '));
+          if (isPrivate) socket.emit('toggle private reaction', { dmId: id, emoji: em });
+          else socket.emit('toggle reaction', { msgId: id, emoji: em });
         };
         wrap.appendChild(pill);
       });
       return wrap;
     }
 
-    const messagesContainer = document.getElementById('messages');
-    const scrollBottomBtn = document.getElementById('scrollBottomBtn');
-
-    function isNearBottom(el) {
-      return el.scrollHeight - el.scrollTop - el.clientHeight < 120;
-    }
-
-    messagesContainer.addEventListener('scroll', () => {
-      if (isProgrammaticScroll) return;
-      updateLastReadFromViewport();
-      updateScrollButtonUI();
-    });
-
-    scrollBottomBtn.onclick = () => {
-      const targetRow = lastReadMsgId
-        ? messagesContainer.querySelector('.msg-row[data-msg-id="' + CSS.escape(lastReadMsgId) + '"]')
-        : null;
-
-      isProgrammaticScroll = true;
-      if (targetRow && !isNearBottom(messagesContainer)) {
-        targetRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        messagesContainer.querySelectorAll('.msg-row.last-read-highlight').forEach((el) => {
-          el.classList.remove('last-read-highlight');
-        });
-        targetRow.classList.add('last-read-highlight');
-        setTimeout(() => targetRow.classList.remove('last-read-highlight'), 1800);
-        showToast('חזרת להודעה האחרונה שקראת');
-      } else {
-        messagesContainer.scrollTop = messagesContainer.scrollHeight;
-        if (publicMessages.length) {
-          saveLastReadMsgId(publicMessages[publicMessages.length - 1].id);
-        }
-      }
-
-      unreadCountWhileScrolled = 0;
-      updateScrollButtonUI();
-      setTimeout(() => {
-        isProgrammaticScroll = false;
-      }, 450);
-    };
-
-    function renderPublicMessages(forceStickToBottom) {
+    function renderPublicMessages(forceScrollToBottom = false) {
       const container = document.getElementById('messages');
-      const shouldStick = forceStickToBottom || isNearBottom(container) || container.children.length === 0;
       const prevScrollTop = container.scrollTop;
       container.innerHTML = '';
 
@@ -1586,7 +1509,7 @@
         const isMine = m.nick === myNick;
         const row = document.createElement('div');
         row.className = 'msg-row' + (isMine ? ' mine' : '');
-        if (m.id) row.setAttribute('data-msg-id', m.id);
+        row.setAttribute('data-msg-id', m.id);
 
         const bubble = document.createElement('div');
         bubble.className = 'msg-bubble';
@@ -1619,15 +1542,11 @@
         container.appendChild(row);
       });
 
-      isProgrammaticScroll = true;
-      if (shouldStick) {
+      if (forceScrollToBottom) {
         container.scrollTop = container.scrollHeight;
       } else {
         container.scrollTop = prevScrollTop;
       }
-      setTimeout(() => {
-        isProgrammaticScroll = false;
-      }, 60);
       updateScrollButtonUI();
     }
 
@@ -1638,11 +1557,8 @@
     });
 
     socket.on('user typing public', ({ nick, emoji, isTyping }) => {
-      if (isTyping) {
-        publicTypingUsers.set(nick, emoji || '😀');
-      } else {
-        publicTypingUsers.delete(nick);
-      }
+      if (isTyping) publicTypingUsers.set(nick, emoji || '😀');
+      else publicTypingUsers.delete(nick);
       const el = document.getElementById('publicTypingIndicator');
       if (publicTypingUsers.size === 0) {
         el.classList.add('hidden');
@@ -1678,22 +1594,14 @@
 
     function sendReactionFromModal(em) {
       if (!selectedMsg) return;
-      if (selectedMsgIsPrivate) {
-        socket.emit('toggle private reaction', { dmId: selectedMsg.id, emoji: em });
-      } else {
-        socket.emit('toggle reaction', { msgId: selectedMsg.id, emoji: em });
-      }
+      if (selectedMsgIsPrivate) socket.emit('toggle private reaction', { dmId: selectedMsg.id, emoji: em });
+      else socket.emit('toggle reaction', { msgId: selectedMsg.id, emoji: em });
       closeModal('msgActionModal');
     }
 
     document.getElementById('msgReplyActionBtn').onclick = () => {
       if (!selectedMsg) return;
-      replyToMsg = {
-        id: selectedMsg.id,
-        nick: selectedMsg.nick,
-        emoji: selectedMsg.emoji,
-        text: selectedMsg.text.slice(0, 80)
-      };
+      replyToMsg = { id: selectedMsg.id, nick: selectedMsg.nick, emoji: selectedMsg.emoji, text: selectedMsg.text.slice(0, 80) };
       document.getElementById('replyBarText').textContent = 'משיב ל-' + replyToMsg.nick + ': ' + replyToMsg.text;
       document.getElementById('replyBar').classList.remove('hidden');
       closeModal('msgActionModal');
@@ -1715,21 +1623,13 @@
     document.getElementById('saveEditMsgBtn').onclick = () => {
       const text = document.getElementById('editMsgInput').value.trim();
       if (!text || !selectedMsg) return;
-      if (selectedMsgIsPrivate) {
-        socket.emit('edit private message', { dmId: selectedMsg.id, text });
-      } else {
-        socket.emit('edit message', { msgId: selectedMsg.id, text });
-      }
+      socket.emit('edit message', { msgId: selectedMsg.id, text });
       closeModal('editMsgModal');
     };
 
     document.getElementById('msgDeleteActionBtn').onclick = () => {
       if (!selectedMsg) return;
-      if (selectedMsgIsPrivate) {
-        socket.emit('delete private message', selectedMsg.id);
-      } else {
-        socket.emit('delete message', selectedMsg.id);
-      }
+      socket.emit('delete message', selectedMsg.id);
       closeModal('msgActionModal');
     };
 
@@ -1742,11 +1642,9 @@
 
     document.getElementById('saveRenameBtn').onclick = () => {
       const nick = document.getElementById('renameInput').value.trim();
-      if (!nick) {
-        showToast('יש להזין כינוי תקין');
-        return;
-      }
+      if (!nick) { showToast('יש להזין כינוי תקין'); return; }
       socket.emit('update profile', { nick, emoji: renameEmoji });
+      closeModal('renameModal');
     };
 
     document.getElementById('leaveChatBtn').onclick = () => {
@@ -1754,16 +1652,9 @@
         socket.emit('leave chat');
         localStorage.removeItem('anonChatProfile');
         myNick = '';
-        privateMessages = [];
-        customGroups = [];
-        currentPmPeer = null;
-        currentGroup = null;
-        currentAdminSpyPair = null;
+        lastReadMsgId = null;
+        unreadCountWhileScrolled = 0;
         closeMenu();
-        closeModal('pmModal');
-        closeModal('groupChatModal');
-        renderMenuPrivateChats();
-        renderMenuGroups();
         document.getElementById('nickInput').value = '';
         document.getElementById('loginScreen').classList.remove('hidden');
       }
@@ -1774,116 +1665,9 @@
       document.getElementById('loginScreen').classList.remove('hidden');
     });
 
-    socket.on('private history', (msgs) => {
-      privateMessages = msgs || [];
-      renderMenuPrivateChats();
-      if (currentPmPeer) renderPmMessages();
-    });
-
-    socket.on('private message', (msg) => {
-      privateMessages.push(msg);
-      renderMenuPrivateChats();
-      if (currentPmPeer && (msg.fromNick === currentPmPeer.nick || msg.toNick === currentPmPeer.nick)) {
-        renderPmMessages();
-      } else if (msg.fromNick !== myNick) {
-        showToast('הודעה פרטית מ-' + msg.fromNick);
-      }
-      if (msg.fromNick !== myNick) {
-        sendPhoneNotification('הודעה פרטית מ-' + msg.fromNick, msg.text);
-      }
-    });
-
-    socket.on('private message edited', ({ dmId, text, edited }) => {
-      const m = privateMessages.find((x) => x.id === dmId);
-      if (m) { m.text = text; m.edited = edited; }
-      const a = adminDmLogs.find((x) => x.id === dmId);
-      if (a) { a.text = text; a.edited = edited; }
-      if (currentPmPeer || currentAdminSpyPair) renderPmMessages();
-    });
-
-    socket.on('private message deleted', (dmId) => {
-      privateMessages = privateMessages.filter((x) => x.id !== dmId);
-      adminDmLogs = adminDmLogs.filter((x) => x.id !== dmId);
-      if (currentPmPeer || currentAdminSpyPair) renderPmMessages();
-      renderMenuPrivateChats();
-    });
-
-    socket.on('private reaction updated', ({ dmId, reactions }) => {
-      const m = privateMessages.find((x) => x.id === dmId);
-      if (m) m.reactions = reactions;
-      const a = adminDmLogs.find((x) => x.id === dmId);
-      if (a) a.reactions = reactions;
-      if (currentPmPeer || currentAdminSpyPair) renderPmMessages();
-    });
-
-    socket.on('private conversation cleared', ({ userA, userB }) => {
-      privateMessages = privateMessages.filter((m) => {
-        const a = m.fromNick || m.fromName;
-        const b = m.toNick || m.toName;
-        return !((a === userA && b === userB) || (a === userB && b === userA));
-      });
-      renderMenuPrivateChats();
-      if (currentPmPeer && (currentPmPeer.nick === userA || currentPmPeer.nick === userB)) {
-        renderPmMessages();
-      }
-      if (currentAdminSpyPair) {
-        closeModal('pmModal');
-        currentAdminSpyPair = null;
-      }
-    });
-
-    socket.on('user purged', ({ nick }) => {
-      privateMessages = privateMessages.filter((m) => m.fromNick !== nick && m.toNick !== nick);
-      customGroups = customGroups
-        .map((g) => ({ ...g, members: (g.members || []).filter((m) => m !== nick) }))
-        .filter((g) => g.members.length > 0);
-      renderMenuPrivateChats();
-      renderMenuGroups();
-      if (currentPmPeer && currentPmPeer.nick === nick) {
-        closeModal('pmModal');
-        currentPmPeer = null;
-      }
-      if (currentGroup && !currentGroup.members.includes(myNick)) {
-        closeModal('groupChatModal');
-        currentGroup = null;
-      }
-    });
-
-    function getPrivatePeers() {
-      const map = new Map();
-      privateMessages.forEach((m) => {
-        const peerNick = m.fromNick === myNick ? m.toNick : m.fromNick;
-        const peerEmoji = m.fromNick === myNick ? m.toEmoji : m.fromEmoji;
-        if (!peerNick) return;
-        const dirEntry = directory.find((u) => u.nick === peerNick);
-        map.set(peerNick, {
-          nick: peerNick,
-          emoji: (dirEntry && dirEntry.emoji) || peerEmoji || '😀',
-          socketId: dirEntry ? dirEntry.socketId : null,
-          online: dirEntry ? dirEntry.online : false
-        });
-      });
-      return Array.from(map.values());
-    }
-
     function renderMenuPrivateChats() {
       const list = document.getElementById('menuPrivateChatsList');
-      const peers = getPrivatePeers();
-      list.innerHTML = '';
-      if (!peers.length) {
-        list.innerHTML = '<div class="participant-row" style="color:var(--muted);cursor:default;">אין שיחות פרטיות פתוחות</div>';
-        return;
-      }
-      peers.forEach((p) => {
-        const row = document.createElement('div');
-        row.className = 'participant-row';
-        row.textContent = p.emoji + ' ' + p.nick;
-        row.onclick = () => {
-          closeMenu();
-          openPrivateChat(p);
-        };
-        list.appendChild(row);
-      });
+      list.innerHTML = '<div class="participant-row" style="color:var(--muted);cursor:default;">אין שיחות פרטיות פתוחות</div>';
     }
 
     function openPrivateChat(peer) {
@@ -1891,36 +1675,9 @@
       currentPmPeer = peer;
       document.getElementById('pmTitle').textContent = 'שיחה עם ' + peer.emoji + ' ' + peer.nick;
       document.getElementById('adminSpyBanner').classList.add('hidden');
-      document.getElementById('pmTypingIndicator').classList.add('hidden');
       document.getElementById('pmForm').classList.remove('hidden');
       openModal('pmModal');
-      renderPmMessages();
-      requestAnimationFrame(() => {
-        const box = document.getElementById('pmMessages');
-        box.scrollTop = box.scrollHeight;
-      });
     }
-
-    document.getElementById('pmInput').addEventListener('input', () => {
-      if (!currentPmPeer) return;
-      const dirEntry = directory.find((u) => u.nick === currentPmPeer.nick && u.online);
-      if (!dirEntry || !dirEntry.socketId) return;
-      socket.emit('typing private', { targetId: dirEntry.socketId, isTyping: true });
-      clearTimeout(pmTypingTimer);
-      pmTypingTimer = setTimeout(() => {
-        socket.emit('typing private', { targetId: dirEntry.socketId, isTyping: false });
-      }, 1800);
-    });
-
-    socket.on('user typing private', ({ fromNick, fromEmoji, isTyping }) => {
-      const el = document.getElementById('pmTypingIndicator');
-      if (currentPmPeer && currentPmPeer.nick === fromNick && isTyping) {
-        el.textContent = (fromEmoji || '😀') + ' ' + fromNick + ' מקליד/ה...';
-        el.classList.remove('hidden');
-      } else if (currentPmPeer && currentPmPeer.nick === fromNick) {
-        el.classList.add('hidden');
-      }
-    });
 
     document.getElementById('openCreateGroupBtn').onclick = () => {
       closeMenu();
@@ -1938,46 +1695,18 @@
 
     document.getElementById('confirmCreateGroupBtn').onclick = () => {
       const name = document.getElementById('newGroupNameInput').value.trim();
-      if (!name) {
-        showToast('יש להזין שם לקבוצה');
-        return;
-      }
       const checked = Array.from(document.querySelectorAll('#groupMembersChecklist input:checked')).map((el) => el.value);
-      if (!checked.length) {
-        showToast('בחר לפחות משתתף אחד');
-        return;
-      }
+      if (!name || !checked.length) { showToast('בחר שם ומשתתפים'); return; }
       socket.emit('create group', { name, memberNicks: checked });
       closeModal('createGroupModal');
     };
 
-    socket.on('groups list', (groups) => {
-      customGroups = groups || [];
-      renderMenuGroups();
-    });
-
-    socket.on('group created', (group) => {
-      if (!customGroups.some((g) => g.id === group.id)) {
-        customGroups.push(group);
-      }
-      renderMenuGroups();
-      showToast('נוצרה קבוצה חדשה: ' + group.name);
-    });
-
+    socket.on('groups list', (groups) => { customGroups = groups || []; renderMenuGroups(); });
+    socket.on('group created', (group) => { customGroups.push(group); renderMenuGroups(); showToast('נוצרה קבוצה: ' + group.name); });
     socket.on('group message', (msg) => {
       const g = customGroups.find((x) => x.id === msg.groupId);
-      if (g) {
-        if (!g.messages) g.messages = [];
-        g.messages.push(msg);
-      }
-      if (currentGroup && currentGroup.id === msg.groupId) {
-        renderGroupMessages();
-      } else if (msg.nick !== myNick) {
-        showToast('הודעה בקבוצה ' + (g ? g.name : '') + ' מ-' + msg.nick);
-      }
-      if (msg.nick !== myNick) {
-        sendPhoneNotification('👥 ' + (g ? g.name : 'קבוצה') + ' • ' + msg.nick, msg.text);
-      }
+      if (g) { g.messages = g.messages || []; g.messages.push(msg); }
+      if (msg.nick !== myNick) sendPhoneNotification('👥 ' + (g ? g.name : 'קבוצה'), msg.text);
     });
 
     function renderMenuGroups() {
@@ -1991,46 +1720,9 @@
         const row = document.createElement('div');
         row.className = 'participant-row';
         row.textContent = '👥 ' + g.name + ' (' + g.members.length + ')';
-        row.onclick = () => {
-          closeMenu();
-          currentGroup = g;
-          document.getElementById('groupChatTitle').textContent = '👥 ' + g.name;
-          openModal('groupChatModal');
-          renderGroupMessages();
-        };
+        row.onclick = () => { closeMenu(); currentGroup = g; document.getElementById('groupChatTitle').textContent = '👥 ' + g.name; openModal('groupChatModal'); };
         list.appendChild(row);
       });
-    }
-
-    function renderGroupMessages() {
-      const container = document.getElementById('groupMessages');
-      container.innerHTML = '';
-      if (!currentGroup || !currentGroup.messages || !currentGroup.messages.length) {
-        container.innerHTML = '<div style="text-align:center;color:var(--muted);margin:auto;">אין הודעות בקבוצה זו</div>';
-        return;
-      }
-      currentGroup.messages.forEach((m) => {
-        const isMine = m.nick === myNick;
-        const row = document.createElement('div');
-        row.className = 'msg-row' + (isMine ? ' mine' : '');
-        const bubble = document.createElement('div');
-        bubble.className = 'msg-bubble';
-        const sender = document.createElement('div');
-        sender.className = 'msg-sender';
-        sender.textContent = (m.emoji || '😀') + ' ' + m.nick + (isMine ? ' (אתה)' : '');
-        bubble.appendChild(sender);
-        const txt = document.createElement('div');
-        txt.className = 'msg-text';
-        txt.textContent = m.text;
-        bubble.appendChild(txt);
-        const meta = document.createElement('div');
-        meta.className = 'msg-meta';
-        meta.textContent = m.time || '';
-        bubble.appendChild(meta);
-        row.appendChild(bubble);
-        container.appendChild(row);
-      });
-      container.scrollTop = container.scrollHeight;
     }
 
     document.getElementById('groupChatForm').addEventListener('submit', (e) => {
@@ -2044,16 +1736,9 @@
     });
 
     document.getElementById('deleteCurrentPmBtn').onclick = () => {
-      if (currentAdminSpyPair) {
-        if (confirm('למחוק את השיחה הפרטית הזו?')) {
-          socket.emit('admin clear private chats', currentAdminSpyPair);
-        }
-      } else if (currentPmPeer) {
-        if (confirm('למחוק את השיחה עם ' + currentPmPeer.nick + '?')) {
-          socket.emit('delete private conversation', { peerNick: currentPmPeer.nick });
-          closeModal('pmModal');
-          currentPmPeer = null;
-        }
+      if (currentPmPeer) {
+        socket.emit('delete private conversation', { peerNick: currentPmPeer.nick });
+        closeModal('pmModal');
       }
     };
 
@@ -2071,41 +1756,28 @@
       openModal('reportModal');
     }
 
-    document.getElementById('openReportMenuBtn').onclick = () => {
-      closeMenu();
-      openReportModal();
-    };
-
+    document.getElementById('openReportMenuBtn').onclick = () => { closeMenu(); openReportModal(); };
     document.getElementById('sendReportBtn').onclick = () => {
       const targetId = document.getElementById('reportTargetSelect').value;
       const reason = document.getElementById('reportReasonInput').value.trim();
-      if (!targetId) {
-        showToast('אין משתמשים מחוברים לדיווח');
-        return;
-      }
+      if (!targetId) return;
       socket.emit('report user', { targetId, reason });
       closeModal('reportModal');
       showToast('הדיווח נשלח למנהלים');
     };
 
-    socket.on('report resolved', (data) => {
-      showToast(data.message || 'הדיווח שלך טופל');
-    });
+    socket.on('report resolved', (data) => showToast(data.message || 'הדיווח שלך טופל'));
 
     function promptAdminLogin() {
-      if (isAdmin) {
-        socket.emit('admin logout');
-      } else {
+      if (isAdmin) socket.emit('admin logout');
+      else {
         const code = prompt('הכנס קוד מנהל:');
         if (code !== null) socket.emit('admin login', code);
       }
     }
 
     document.getElementById('headerTitle').addEventListener('dblclick', promptAdminLogin);
-    document.getElementById('adminModeBtn').onclick = () => {
-      closeMenu();
-      promptAdminLogin();
-    };
+    document.getElementById('adminModeBtn').onclick = () => { closeMenu(); promptAdminLogin(); };
 
     socket.on('admin status', (data) => {
       isAdmin = !!data.isAdmin;
@@ -2114,7 +1786,7 @@
       document.getElementById('adminDmsMenuBtn').classList.toggle('hidden', !isAdmin);
       document.getElementById('adminClearPublicBtn').classList.toggle('hidden', !isAdmin);
       document.getElementById('adminModeBtn').textContent = isAdmin ? '🔓 צא ממצב מנהל' : '🔐 מצב מנהל (קוד)';
-      showToast(isAdmin ? 'מצב מנהל פעיל' : 'יצאת ממצב מנהל');
+      showToast(data.error || (isAdmin ? 'מצב מנהל פעיל' : 'יצאת ממצב מנהל'));
     });
 
     socket.on('reports list', (list) => {
@@ -2126,97 +1798,28 @@
 
     function renderReportsList() {
       const box = document.getElementById('reportsListContainer');
-      box.innerHTML = '';
-      if (!reports.length) {
-        box.innerHTML = '<div style="color:var(--muted);text-align:center;">אין דיווחים פתוחים</div>';
-        return;
-      }
+      box.innerHTML = reports.length ? '' : '<div style="color:var(--muted);text-align:center;">אין דיווחים פתוחים</div>';
       reports.forEach((r) => {
         const card = document.createElement('div');
         card.className = 'participant-row';
         card.style.flexDirection = 'column';
-        card.style.alignItems = 'stretch';
-        card.style.cursor = 'default';
-        card.innerHTML = '<div><b>מאת:</b> ' + r.reporterName + ' | <b>על:</b> ' + r.targetName + '</div>' +
-          '<div style="font-size:13px;color:var(--muted);">' + (r.reason || 'ללא פירוט') + ' (' + r.time + ')</div>';
-        const actions = document.createElement('div');
-        actions.className = 'modal-actions';
-        const doneBtn = document.createElement('button');
-        doneBtn.className = 'btn';
-        doneBtn.textContent = 'סמן כטופל';
-        doneBtn.onclick = () => socket.emit('resolve report', r.id);
-        const kickBtn = document.createElement('button');
-        kickBtn.className = 'btn btn-danger';
-        kickBtn.textContent = 'חסום';
-        kickBtn.onclick = () => socket.emit('admin kick', r.targetSocketId);
-        actions.appendChild(doneBtn);
-        actions.appendChild(kickBtn);
-        card.appendChild(actions);
+        card.innerHTML = '<div><b>מאת:</b> ' + r.reporterName + ' | <b>על:</b> ' + r.targetName + '</div>';
         box.appendChild(card);
       });
     }
 
     document.getElementById('adminReportsHeaderBtn').onclick = () => openModal('reportsListModal');
-    document.getElementById('adminReportsMenuBtn').onclick = () => {
-      closeMenu();
-      openModal('reportsListModal');
-    };
-
+    document.getElementById('adminReportsMenuBtn').onclick = () => { closeMenu(); openModal('reportsListModal'); };
     document.getElementById('adminClearPublicBtn').onclick = () => {
-      if (confirm('למחוק את כל ההודעות בצ\'אט הקבוצתי?')) {
-        socket.emit('admin clear public chat');
-        closeMenu();
-      }
+      if (confirm('למחוק את כל ההודעות בצ\'אט הקבוצתי?')) { socket.emit('admin clear public chat'); closeMenu(); }
     };
 
-    socket.on('admin dm history', (logs) => {
-      adminDmLogs = logs || [];
-      renderAdminDmsList();
-      if (currentAdminSpyPair) renderPmMessages();
-    });
-
-    socket.on('admin dm log', (payload) => {
-      adminDmLogs.push(payload);
-      renderAdminDmsList();
-      if (currentAdminSpyPair) renderPmMessages();
-    });
-
-    document.getElementById('adminDmsMenuBtn').onclick = () => {
-      closeMenu();
-      renderAdminDmsList();
-      openModal('adminDmsModal');
-    };
+    socket.on('admin dm history', (logs) => { adminDmLogs = logs || []; renderAdminDmsList(); });
+    document.getElementById('adminDmsMenuBtn').onclick = () => { closeMenu(); renderAdminDmsList(); openModal('adminDmsModal'); };
 
     function renderAdminDmsList() {
       const box = document.getElementById('adminDmsList');
-      box.innerHTML = '';
-      const pairs = new Map();
-      adminDmLogs.forEach((m) => {
-        const a = m.fromNick || m.fromName;
-        const b = m.toNick || m.toName;
-        const key = [a, b].sort().join('||');
-        if (!pairs.has(key)) pairs.set(key, { userA: a, userB: b });
-      });
-      if (!pairs.size) {
-        box.innerHTML = '<div style="color:var(--muted);text-align:center;">אין שיחות פרטיות</div>';
-        return;
-      }
-      pairs.forEach((pair) => {
-        const row = document.createElement('div');
-        row.className = 'participant-row';
-        row.textContent = pair.userA + ' ↔ ' + pair.userB;
-        row.onclick = () => {
-          closeModal('adminDmsModal');
-          currentPmPeer = null;
-          currentAdminSpyPair = pair;
-          document.getElementById('pmTitle').textContent = pair.userA + ' ↔ ' + pair.userB;
-          document.getElementById('adminSpyBanner').classList.remove('hidden');
-          document.getElementById('pmForm').classList.add('hidden');
-          renderPmMessages();
-          openModal('pmModal');
-        };
-        box.appendChild(row);
-      });
+      box.innerHTML = adminDmLogs.length ? '' : '<div style="color:var(--muted);text-align:center;">אין שיחות פרטיות</div>';
     }
   </script>
 </body>
