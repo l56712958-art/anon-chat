@@ -15,6 +15,8 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 const users = new Map();
 const knownUsers = new Map(); // כל המשתמשים שנכנסו לצ'אט (גם לא מחוברים)
+const bannedNicks = new Set(); // כינויים חסומים לצמיתות
+const bannedIps = new Set();   // כתובות IP חסומות לצמיתות
 const admins = new Set();
 const reports = [];
 const publicMessages = []; // היסטוריית הקבוצה הכללית
@@ -23,13 +25,15 @@ let reportSeq = 1;
 let msgSeq = 1;
 let dmSeq = 1;
 
-function getDirectory() {
-  const onlineByNick = new Map();
-  for (const [socketId, u] of users.entries()) {
-    onlineByNick.set(u.nick.toLowerCase(), { socketId, u });
+function getClientIp(socket) {
+  const fwd = socket.handshake.headers['x-forwarded-for'];
+  if (fwd && typeof fwd === 'string') {
+    return fwd.split(',')[0].trim();
   }
+  return socket.handshake.address || '';
+}
 
-  // בונים רשימה של כל המשתמשים שהיו בצ'אט, תוך עדיפות למחוברים כרגע
+function getDirectory() {
   const allEntries = [];
   const seenNicks = new Set();
 
@@ -87,10 +91,26 @@ function isNickTaken(nick, excludeSocketId = null) {
 }
 
 io.on('connection', (socket) => {
+  // שליחת רשימת משתתפים מיד עם החיבור
+  socket.emit('stats update', {
+    onlineCount: users.size,
+    directory: getDirectory()
+  });
+
   socket.on('join chat', ({ nick, emoji }) => {
     const cleanNick = (nick || '').trim().slice(0, 20);
+    const clientIp = getClientIp(socket);
+
+    if (clientIp && bannedIps.has(clientIp)) {
+      socket.emit('join error', 'נחסמת לצמיתות מהצ׳אט ואינך יכול להתחבר יותר.');
+      return;
+    }
     if (!cleanNick) {
       socket.emit('join error', 'יש להזין כינוי לפני הכניסה לצ׳אט.');
+      return;
+    }
+    if (bannedNicks.has(cleanNick.toLowerCase())) {
+      socket.emit('join error', 'הכינוי הזה חסום לצמיתות מהצ׳אט.');
       return;
     }
     if (users.has(socket.id)) {
@@ -124,6 +144,10 @@ io.on('connection', (socket) => {
     const cleanNick = (nick || '').trim().slice(0, 20);
     if (!cleanNick) {
       socket.emit('profile error', 'יש להזין כינוי תקין.');
+      return;
+    }
+    if (bannedNicks.has(cleanNick.toLowerCase())) {
+      socket.emit('profile error', 'הכינוי הזה חסום לצמיתות.');
       return;
     }
     if (isNickTaken(cleanNick, socket.id)) {
@@ -164,7 +188,6 @@ io.on('connection', (socket) => {
     io.to(msg.room).emit('chat message', msg);
   });
 
-  // עריכת הודעה כללית (על ידי כותב ההודעה או מנהל)
   socket.on('edit message', ({ msgId, text }) => {
     const user = users.get(socket.id);
     const cleanText = (text || '').trim().slice(0, 500);
@@ -178,7 +201,6 @@ io.on('connection', (socket) => {
     io.emit('message edited', { msgId, text: msg.text, edited: true });
   });
 
-  // מחיקת הודעה כללית (על ידי כותב ההודעה או מנהל)
   socket.on('delete message', (msgId) => {
     const user = users.get(socket.id);
     const idx = publicMessages.findIndex((m) => m.id === msgId);
@@ -190,7 +212,6 @@ io.on('connection', (socket) => {
     io.emit('message deleted', msgId);
   });
 
-  // תגובת אימוג'י להודעה כללית
   socket.on('toggle reaction', ({ msgId, emoji }) => {
     const user = users.get(socket.id);
     if (!user || !msgId || !emoji) return;
@@ -237,7 +258,6 @@ io.on('connection', (socket) => {
     });
   });
 
-  // עריכת הודעה פרטית (על ידי כותב ההודעה או מנהל)
   socket.on('edit private message', ({ dmId, text }) => {
     const user = users.get(socket.id);
     const cleanText = (text || '').trim().slice(0, 500);
@@ -251,7 +271,6 @@ io.on('connection', (socket) => {
     io.emit('private message edited', { dmId, text: msg.text, edited: true });
   });
 
-  // מחיקת הודעה פרטית (על ידי כותב ההודעה או מנהל)
   socket.on('delete private message', (dmId) => {
     const user = users.get(socket.id);
     const idx = adminDmLogs.findIndex((m) => m.id === dmId);
@@ -263,7 +282,6 @@ io.on('connection', (socket) => {
     io.emit('private message deleted', dmId);
   });
 
-  // תגובת אימוג'י להודעה פרטית
   socket.on('toggle private reaction', ({ dmId, emoji }) => {
     const user = users.get(socket.id);
     if (!user || !dmId || !emoji) return;
@@ -320,7 +338,6 @@ io.on('connection', (socket) => {
     io.emit('public chat cleared');
   });
 
-  // מחיקת שיחה פרטית ספציפית עבור המשתמש הנוכחי (או מנהל)
   socket.on('delete private conversation', ({ peerNick }) => {
     const user = users.get(socket.id);
     if (!user || !peerNick) return;
