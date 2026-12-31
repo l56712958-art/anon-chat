@@ -1,3 +1,4 @@
+```javascript
 const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
@@ -12,9 +13,9 @@ const ADMIN_SECRET = process.env.ADMIN_SECRET || '1234';
 
 app.use(express.static(path.join(__dirname, 'public')));
 
-const users = new Map();
-const admins = new Set();
-const reports = [];
+const users = new Map(); // socketId -> { nick, emoji, room, online }
+const admins = new Set(); // socketIds
+const reports = []; // { id, reporterSocketId, targetSocketId, targetName, reason, time }
 let reportSeq = 1;
 let msgSeq = 1;
 
@@ -39,15 +40,21 @@ io.on('connection', (socket) => {
   socket.on('join chat', ({ nick, emoji }) => {
     const cleanNick = (nick || 'אנונימי').trim().slice(0, 20);
     const cleanEmoji = emoji || '😀';
-    users.set(socket.id, { nick: cleanNick, emoji: cleanEmoji, room: 'general' });
+    users.set(socket.id, { nick: cleanNick, emoji: cleanEmoji, room: 'general', online: true });
     socket.join('general');
-    io.to('general').emit('system message', `${cleanEmoji} ${cleanNick} הצטרף/ה לצ'אט`);
+    socket.to('general').emit('system message', `${cleanEmoji} ${cleanNick} הצטרף/ה לצ'אט`);
     broadcastStats();
   });
 
-  socket.on('chat message', ({ room, text }) => {
+  socket.on('chat message', ({ room, text, replyTo }) => {
     const user = users.get(socket.id);
     if (!user || !text || !text.trim()) return;
+    const cleanReply = replyTo && typeof replyTo === 'object' ? {
+      id: String(replyTo.id || '').slice(0, 40),
+      nick: String(replyTo.nick || '').slice(0, 20),
+      emoji: String(replyTo.emoji || '').slice(0, 8),
+      text: String(replyTo.text || '').slice(0, 120)
+    } : null;
     const msg = {
       id: `msg-${msgSeq++}`,
       senderId: socket.id,
@@ -55,6 +62,7 @@ io.on('connection', (socket) => {
       emoji: user.emoji,
       room: room || 'general',
       text: text.trim().slice(0, 500),
+      replyTo: cleanReply,
       time: new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })
     };
     io.to(msg.room).emit('chat message', msg);
@@ -78,6 +86,7 @@ io.on('connection', (socket) => {
     const reporter = users.get(socket.id);
     const target = users.get(targetId);
     if (!reporter || !target) return;
+
     const report = {
       id: `rep-${reportSeq++}`,
       reporterSocketId: socket.id,
@@ -88,6 +97,7 @@ io.on('connection', (socket) => {
       time: new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })
     };
     reports.push(report);
+
     admins.forEach((adminId) => {
       io.to(adminId).emit('new report', report);
       io.to(adminId).emit('reports list', reports);
@@ -128,10 +138,12 @@ io.on('connection', (socket) => {
     const idx = reports.findIndex((r) => r.id === reportId);
     if (idx === -1) return;
     const [report] = reports.splice(idx, 1);
+
     io.to(report.reporterSocketId).emit('report resolved', {
       targetName: report.targetName,
       message: `הדיווח שלך על ${report.targetName} טופל.`
     });
+
     admins.forEach((adminId) => {
       io.to(adminId).emit('reports list', reports);
     });
@@ -151,3 +163,4 @@ io.on('connection', (socket) => {
 server.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
 });
+```
