@@ -21,8 +21,8 @@ let msgSeq = 1;
 
 function getDirectory() {
   return Array.from(users.entries()).map(([socketId, u]) => ({
-    socketId,
-    name: `${u.emoji} ${u.nick}`,
+    socketId: socketId,
+    name: u.emoji + ' ' + u.nick,
     nick: u.nick,
     emoji: u.emoji,
     online: true
@@ -42,7 +42,7 @@ io.on('connection', (socket) => {
     const cleanEmoji = emoji || '😀';
     users.set(socket.id, { nick: cleanNick, emoji: cleanEmoji, room: 'general', online: true });
     socket.join('general');
-    socket.to('general').emit('system message', `${cleanEmoji} ${cleanNick} הצטרף/ה לצ'אט`);
+    socket.to('general').emit('system message', cleanEmoji + ' ' + cleanNick + ' הצטרף/ה לצ\'אט');
     broadcastStats();
   });
 
@@ -56,7 +56,7 @@ io.on('connection', (socket) => {
       text: String(replyTo.text || '').slice(0, 120)
     } : null;
     const msg = {
-      id: `msg-${msgSeq++}`,
+      id: 'msg-' + (msgSeq++),
       senderId: socket.id,
       nick: user.nick,
       emoji: user.emoji,
@@ -73,7 +73,7 @@ io.on('connection', (socket) => {
     if (!sender || !text || !text.trim() || !users.has(targetId)) return;
     const payload = {
       fromId: socket.id,
-      fromName: `${sender.emoji} ${sender.nick}`,
+      fromName: sender.emoji + ' ' + sender.nick,
       toId: targetId,
       text: text.trim().slice(0, 500),
       time: new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })
@@ -88,11 +88,11 @@ io.on('connection', (socket) => {
     if (!reporter || !target) return;
 
     const report = {
-      id: `rep-${reportSeq++}`,
+      id: 'rep-' + (reportSeq++),
       reporterSocketId: socket.id,
-      reporterName: `${reporter.emoji} ${reporter.nick}`,
+      reporterName: reporter.emoji + ' ' + reporter.nick,
       targetSocketId: targetId,
-      targetName: `${target.emoji} ${target.nick}`,
+      targetName: target.emoji + ' ' + target.nick,
       reason: (reason || 'ללא סיבה מצוינת').trim().slice(0, 200),
       time: new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })
     };
@@ -141,7 +141,7 @@ io.on('connection', (socket) => {
 
     io.to(report.reporterSocketId).emit('report resolved', {
       targetName: report.targetName,
-      message: `הדיווח שלך על ${report.targetName} טופל.`
+      message: 'הדיווח שלך על ' + report.targetName + ' טופל.'
     });
 
     admins.forEach((adminId) => {
@@ -154,13 +154,13 @@ io.on('connection', (socket) => {
     if (user) {
       users.delete(socket.id);
       admins.delete(socket.id);
-      io.to('general').emit('system message', `${user.emoji} ${user.nick} יצא/ה מהצ'אט`);
+      io.to('general').emit('system message', user.emoji + ' ' + user.nick + ' יצא/ה מהצ\'אט');
       broadcastStats();
     }
   });
 });
 
 server.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
+  console.log('Server running on port ' + PORT);
 });
 ```
