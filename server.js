@@ -20,17 +20,11 @@ const admins = new Set();
 const reports = [];
 const publicMessages = []; // היסטוריית הקבוצה הכללית
 const adminDmLogs = []; // היסטוריית הודעות פרטיות (גם למנהלים וגם לשחזור)
+const customGroups = new Map(); // קבוצות מרובות משתתפים
 let reportSeq = 1;
 let msgSeq = 1;
 let dmSeq = 1;
-
-function getClientIp(socket) {
-  const fwd = socket.handshake.headers['x-forwarded-for'];
-  if (fwd && typeof fwd === 'string') {
-    return fwd.split(',')[0].trim();
-  }
-  return socket.handshake.address || '';
-}
+let groupSeq = 1;
 
 function getDirectory() {
   const allEntries = [];
@@ -130,30 +124,9 @@ io.on('connection', (socket) => {
     );
     socket.emit('private history', myDms);
 
-    broadcastStats();
-  });
+    const myGroups = Array.from(customGroups.values()).filter((g) => g.members.includes(cleanNick));
+    socket.emit('groups list', myGroups);
 
-  socket.on('update profile', ({ nick, emoji }) => {
-    const existing = users.get(socket.id);
-    if (!existing) return;
-    const cleanNick = (nick || '').trim().slice(0, 20);
-    if (!cleanNick) {
-      socket.emit('profile error', 'יש להזין כינוי תקין.');
-      return;
-    }
-    if (bannedNicks.has(cleanNick.toLowerCase())) {
-      socket.emit('profile error', 'הכינוי הזה חסום לצמיתות.');
-      return;
-    }
-    if (isNickTaken(cleanNick, socket.id)) {
-      socket.emit('profile error', 'הכינוי "' + cleanNick + '" כבר תפוס על ידי משתמש אחר.');
-      return;
-    }
-    const cleanEmoji = emoji || existing.emoji || '😀';
-    knownUsers.delete(existing.nick.toLowerCase());
-    users.set(socket.id, { ...existing, nick: cleanNick, emoji: cleanEmoji });
-    knownUsers.set(cleanNick.toLowerCase(), { nick: cleanNick, emoji: cleanEmoji, lastSeen: getIsraelTime() });
-    socket.emit('profile updated', { nick: cleanNick, emoji: cleanEmoji });
     broadcastStats();
   });
 
@@ -183,142 +156,70 @@ io.on('connection', (socket) => {
     io.to(msg.room).emit('chat message', msg);
   });
 
-  socket.on('edit message', ({ msgId, text }) => {
+  // חיווי הקלדה בקבוצה הראשית
+  socket.on('typing public', (isTyping) => {
     const user = users.get(socket.id);
-    const cleanText = (text || '').trim().slice(0, 500);
-    if (!msgId || !cleanText) return;
-    const msg = publicMessages.find((m) => m.id === msgId);
-    if (!msg) return;
-    const isOwner = msg.senderId === socket.id || (user && msg.nick === user.nick);
-    if (!isOwner && !admins.has(socket.id)) return;
-    msg.text = cleanText;
-    msg.edited = true;
-    io.emit('message edited', { msgId, text: msg.text, edited: true });
+    if (!user) return;
+    socket.to('general').emit('user typing public', {
+      nick: user.nick,
+      emoji: user.emoji,
+      isTyping: !!isTyping
+    });
   });
 
-  socket.on('delete message', (msgId) => {
+  // חיווי הקלדה בפרטי (גלוי רק לנמען)
+  socket.on('typing private', ({ targetId, isTyping }) => {
     const user = users.get(socket.id);
-    const idx = publicMessages.findIndex((m) => m.id === msgId);
-    if (idx === -1) return;
-    const msg = publicMessages[idx];
-    const isOwner = msg.senderId === socket.id || (user && msg.nick === user.nick);
-    if (!isOwner && !admins.has(socket.id)) return;
-    publicMessages.splice(idx, 1);
-    io.emit('message deleted', msgId);
+    if (!user || !targetId || !users.has(targetId)) return;
+    io.to(targetId).emit('user typing private', {
+      fromNick: user.nick,
+      fromEmoji: user.emoji,
+      isTyping: !!isTyping
+    });
   });
 
-  socket.on('toggle reaction', ({ msgId, emoji }) => {
+  // יצירת קבוצה מרובת משתתפים
+  socket.on('create group', ({ name, memberNicks }) => {
     const user = users.get(socket.id);
-    if (!user || !msgId || !emoji) return;
-    const msg = publicMessages.find((m) => m.id === msgId);
-    if (!msg) return;
-    if (!msg.reactions) msg.reactions = {};
-    const key = user.nick;
-    if (msg.reactions[key] === emoji) {
-      delete msg.reactions[key];
-    } else {
-      msg.reactions[key] = emoji;
-    }
-    io.emit('reaction updated', { msgId, reactions: msg.reactions });
-  });
-
-  socket.on('private message', ({ targetId, text }) => {
-    const sender = users.get(socket.id);
-    if (!sender || !text || !text.trim() || !users.has(targetId)) return;
-    const recipient = users.get(targetId);
-    const payload = {
-      id: 'dm-' + (dmSeq++),
-      fromId: socket.id,
-      fromNick: sender.nick,
-      fromEmoji: sender.emoji,
-      fromName: sender.emoji + ' ' + sender.nick,
-      toId: targetId,
-      toNick: recipient.nick,
-      toEmoji: recipient.emoji,
-      toName: recipient.emoji + ' ' + recipient.nick,
-      text: text.trim().slice(0, 500),
-      reactions: {},
-      edited: false,
-      time: getIsraelTime()
+    if (!user) return;
+    const cleanName = (name || '').trim().slice(0, 30);
+    if (!cleanName || !Array.isArray(memberNicks)) return;
+    const membersSet = new Set([user.nick, ...memberNicks.filter(Boolean)]);
+    const group = {
+      id: 'grp-' + (groupSeq++),
+      name: cleanName,
+      creator: user.nick,
+      members: Array.from(membersSet),
+      messages: []
     };
-    io.to(targetId).emit('private message', payload);
-    socket.emit('private message', payload);
-
-    adminDmLogs.push(payload);
-    if (adminDmLogs.length > 300) adminDmLogs.shift();
-    admins.forEach((adminId) => {
-      if (adminId !== socket.id && adminId !== targetId) {
-        io.to(adminId).emit('admin dm log', payload);
+    customGroups.set(group.id, group);
+    for (const [sid, u] of users.entries()) {
+      if (group.members.includes(u.nick)) {
+        io.to(sid).emit('group created', group);
       }
-    });
-  });
-
-  socket.on('edit private message', ({ dmId, text }) => {
-    const user = users.get(socket.id);
-    const cleanText = (text || '').trim().slice(0, 500);
-    if (!dmId || !cleanText) return;
-    const msg = adminDmLogs.find((m) => m.id === dmId);
-    if (!msg) return;
-    const isOwner = msg.fromId === socket.id || (user && msg.fromNick === user.nick);
-    if (!isOwner && !admins.has(socket.id)) return;
-    msg.text = cleanText;
-    msg.edited = true;
-    io.emit('private message edited', { dmId, text: msg.text, edited: true });
-  });
-
-  socket.on('delete private message', (dmId) => {
-    const user = users.get(socket.id);
-    const idx = adminDmLogs.findIndex((m) => m.id === dmId);
-    if (idx === -1) return;
-    const msg = adminDmLogs[idx];
-    const isOwner = msg.fromId === socket.id || (user && msg.fromNick === user.nick);
-    if (!isOwner && !admins.has(socket.id)) return;
-    adminDmLogs.splice(idx, 1);
-    io.emit('private message deleted', dmId);
-  });
-
-  socket.on('toggle private reaction', ({ dmId, emoji }) => {
-    const user = users.get(socket.id);
-    if (!user || !dmId || !emoji) return;
-    const msg = adminDmLogs.find((m) => m.id === dmId);
-    if (!msg) return;
-    if (!msg.reactions) msg.reactions = {};
-    const key = user.nick;
-    if (msg.reactions[key] === emoji) {
-      delete msg.reactions[key];
-    } else {
-      msg.reactions[key] = emoji;
     }
-    io.emit('private reaction updated', { dmId, reactions: msg.reactions });
   });
 
-  socket.on('report user', ({ targetId, reason }) => {
-    const reporter = users.get(socket.id);
-    const target = users.get(targetId);
-    if (!reporter || !target) return;
-    const rep = {
-      id: 'rep-' + (reportSeq++),
-      reporterSocketId: socket.id,
-      reporterName: reporter.emoji + ' ' + reporter.nick,
-      targetSocketId: targetId,
-      targetName: target.emoji + ' ' + target.nick,
-      reason: (reason || '').trim().slice(0, 300),
+  socket.on('group message', ({ groupId, text }) => {
+    const user = users.get(socket.id);
+    const group = customGroups.get(groupId);
+    if (!user || !group || !group.members.includes(user.nick)) return;
+    const cleanText = (text || '').trim().slice(0, 500);
+    if (!cleanText) return;
+    const msg = {
+      id: 'gmsg-' + (msgSeq++),
+      groupId,
+      nick: user.nick,
+      emoji: user.emoji,
+      text: cleanText,
       time: getIsraelTime()
     };
-    reports.push(rep);
-    admins.forEach((adminId) => {
-      io.to(adminId).emit('reports list', reports);
-    });
-  });
-
-  socket.on('admin login', (secret) => {
-    if (secret === ADMIN_SECRET) {
-      admins.add(socket.id);
-      socket.emit('admin status', { isAdmin: true });
-      socket.emit('reports list', reports);
-      socket.emit('admin dm history', adminDmLogs);
-    } else {
-      socket.emit('admin status', { isAdmin: false });
+    group.messages.push(msg);
+    if (group.messages.length > 200) group.messages.shift();
+    for (const [sid, u] of users.entries()) {
+      if (group.members.includes(u.nick)) {
+        io.to(sid).emit('group message', msg);
+      }
     }
   });
 
