@@ -1,4 +1,4 @@
-
+```html
 <!DOCTYPE html>
 <html lang="he" dir="rtl">
 <head>
@@ -60,8 +60,16 @@
       display: none; z-index: 180; justify-content: flex-start;
     }
     #sideMenu {
-      width: 260px; max-width: 80vw; height: 100%; background: var(--panel);
+      width: 270px; max-width: 82vw; height: 100%; background: var(--panel);
       border-left: 1px solid var(--border); padding: 18px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .menu-profile-card {
+      background: #0f172a; border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px; display: flex; align-items: center; gap: 10px; margin-bottom: 4px;
+    }
+    .menu-avatar {
+      width: 40px; height: 40px; border-radius: 50%; background: #334155;
+      display: flex; align-items: center; justify-content: center; font-size: 1.35rem;
     }
     .menu-item {
       width: 100%; text-align: right; padding: 11px 14px; border-radius: 10px;
@@ -171,10 +179,19 @@
         <strong>תפריט</strong>
         <button class="btn-sm" type="button" onclick="closeSideMenu()">✕</button>
       </div>
+      <div class="menu-profile-card">
+        <div class="menu-avatar" id="menuAvatar">😀</div>
+        <div style="min-width:0;">
+          <div id="menuNick" style="font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">אנונימי</div>
+          <div style="font-size:0.78rem; color:var(--muted);">מחובר לצ'אט</div>
+        </div>
+      </div>
       <button class="menu-item" type="button" onclick="openStatsFromMenu()">👥 משתמשים מחוברים</button>
+      <button class="menu-item" type="button" onclick="openRenameFromMenu()">✏️ שינוי כינוי</button>
       <button class="menu-item" type="button" onclick="openReportFromMenu()">🚩 דיווח על משתמש</button>
       <button class="menu-item" type="button" onclick="toggleAdminFromMenu()">🔐 מצב מנהל (קוד)</button>
       <button class="menu-item hidden" id="menuReportsBtn" type="button" onclick="openReportsFromMenu()">📋 דיווחים למנהל</button>
+      <button class="menu-item" type="button" style="color:#fca5a5;" onclick="leaveChatFromMenu()">🚪 עזיבת הצ'אט</button>
     </aside>
   </div>
 
@@ -258,6 +275,17 @@
     </div>
   </div>
 
+  <div class="modal-backdrop" id="renameModal">
+    <div class="modal">
+      <h3 style="margin:0;">שינוי כינוי</h3>
+      <input type="text" id="renameInput" placeholder="כינוי חדש..." maxlength="20" style="margin-bottom:0;" />
+      <div class="row-actions">
+        <button class="primary" id="saveRenameBtn" type="button">שמור</button>
+        <button class="btn-sm" type="button" onclick="closeModals()">ביטול</button>
+      </div>
+    </div>
+  </div>
+
   <script src="/socket.io/socket.io.js"></script>
   <script>
     const socket = io();
@@ -300,6 +328,8 @@
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify({ nick, emoji }));
       } catch (e) {}
+      document.getElementById('menuAvatar').textContent = emoji;
+      document.getElementById('menuNick').textContent = nick;
     }
 
     const savedProfile = loadSavedProfile();
@@ -377,6 +407,34 @@
       document.getElementById('adminReportsModal').style.display = 'flex';
     }
 
+    function openRenameFromMenu() {
+      closeSideMenu();
+      const saved = loadSavedProfile();
+      document.getElementById('renameInput').value = saved ? saved.nick : nickInputEl.value;
+      document.getElementById('renameModal').style.display = 'flex';
+      document.getElementById('renameInput').focus();
+    }
+
+    document.getElementById('saveRenameBtn').onclick = () => {
+      const inp = document.getElementById('renameInput');
+      const cleanNick = (inp.value || 'אנונימי').trim().slice(0, 20);
+      const cleanEmoji = blockedEmojis.has(selectedEmoji) ? emojis[0] : selectedEmoji;
+      saveProfile(cleanNick, cleanEmoji);
+      nickInputEl.value = cleanNick;
+      socket.emit('update profile', { nick: cleanNick, emoji: cleanEmoji });
+      closeModals();
+      showToast('הכינוי עודכן.');
+    };
+
+    function leaveChatFromMenu() {
+      closeSideMenu();
+      replyingTo = null;
+      document.getElementById('replyBar').classList.add('hidden');
+      socket.disconnect();
+      document.getElementById('loginScreen').style.display = 'flex';
+      showToast('עזבת את הצ׳אט.');
+    }
+
     const picker = document.getElementById('emojiPicker');
     picker.style.maxHeight = '180px';
     picker.style.overflowY = 'auto';
@@ -408,6 +466,9 @@
       const cleanNick = (nick || 'אנונימי').trim().slice(0, 20);
       const cleanEmoji = blockedEmojis.has(emoji) ? emojis[0] : (emoji || emojis[0]);
       saveProfile(cleanNick, cleanEmoji);
+      if (!socket.connected) {
+        socket.connect();
+      }
       socket.emit('join chat', { nick: cleanNick, emoji: cleanEmoji });
       document.getElementById('loginScreen').style.display = 'none';
     }
