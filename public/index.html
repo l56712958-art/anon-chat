@@ -1,4 +1,4 @@
-```html
+
 <!DOCTYPE html>
 <html lang="he" dir="rtl">
 <head>
@@ -49,8 +49,27 @@
       background: var(--panel); border-bottom: 1px solid var(--border);
       padding: 12px 16px; display: flex; align-items: center; justify-content: space-between;
     }
+    .header-right { display: flex; align-items: center; gap: 10px; }
+    #menuBtn {
+      background: #334155; color: var(--text); width: 38px; height: 38px;
+      border-radius: 10px; font-size: 1.25rem; display: flex; align-items: center; justify-content: center;
+    }
     #roomLabel { font-weight: bold; font-size: 1.05rem; user-select: none; cursor: pointer; }
     .header-actions { display: flex; gap: 8px; align-items: center; }
+
+    /* תפריט צד ימין */
+    #sideMenuBackdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55);
+      display: none; z-index: 180; justify-content: flex-start;
+    }
+    #sideMenu {
+      width: 260px; max-width: 80vw; height: 100%; background: var(--panel);
+      border-left: 1px solid var(--border); padding: 18px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .menu-item {
+      width: 100%; text-align: right; padding: 11px 14px; border-radius: 10px;
+      background: #0f172a; color: var(--text); font-size: 0.95rem;
+    }
 
     /* אזור הודעות */
     #messages {
@@ -133,9 +152,26 @@
     </div>
   </div>
 
+  <!-- תפריט צד ימין (3 פסים) -->
+  <div id="sideMenuBackdrop" onclick="closeSideMenu(event)">
+    <aside id="sideMenu" onclick="event.stopPropagation()">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+        <strong>תפריט</strong>
+        <button class="btn-sm" type="button" onclick="closeSideMenu()">✕</button>
+      </div>
+      <button class="menu-item" type="button" onclick="openStatsFromMenu()">👥 משתמשים מחוברים</button>
+      <button class="menu-item" type="button" onclick="openReportFromMenu()">🚩 דיווח על משתמש</button>
+      <button class="menu-item" type="button" onclick="toggleAdminFromMenu()">🔐 מצב מנהל (קוד)</button>
+      <button class="menu-item hidden" id="menuReportsBtn" type="button" onclick="openReportsFromMenu()">📋 דיווחים למנהל</button>
+    </aside>
+  </div>
+
   <!-- סרגל עליון -->
   <header>
-    <div id="roomLabel" title="לחיצה כפולה לניהול">קבוצה ראשית: כללי</div>
+    <div class="header-right">
+      <button id="menuBtn" type="button" title="תפריט" aria-label="תפריט">☰</button>
+      <div id="roomLabel" title="לחיצה כפולה לניהול">קבוצה ראשית: כללי</div>
+    </div>
     <div class="header-actions">
       <button class="btn-sm hidden" id="adminReportsBtn" style="background:var(--danger); color:#fff;">📋 דיווחים (<span id="repCount">0</span>)</button>
       <button class="btn-sm" id="statsBtn">👥 מחוברים (<span id="onlineCount">0</span>)</button>
@@ -221,6 +257,47 @@
     let activeDmUserId = null;
     let dmHistory = {}; // userId -> []
     let currentReports = [];
+
+    // תפריט 3 פסים בצד ימין
+    document.getElementById('menuBtn').onclick = () => {
+      document.getElementById('sideMenuBackdrop').style.display = 'flex';
+    };
+    function closeSideMenu() {
+      document.getElementById('sideMenuBackdrop').style.display = 'none';
+    }
+    function openStatsFromMenu() {
+      closeSideMenu();
+      renderUsersList();
+      document.getElementById('statsModal').style.display = 'flex';
+    }
+    function openReportFromMenu() {
+      closeSideMenu();
+      const sel = document.getElementById('reportTargetSelect');
+      sel.innerHTML = '';
+      directory.forEach((u) => {
+        if (u.socketId === socket.id) return;
+        const opt = document.createElement('option');
+        opt.value = u.socketId;
+        opt.textContent = u.name;
+        sel.appendChild(opt);
+      });
+      document.getElementById('reportReason').value = '';
+      document.getElementById('reportModal').style.display = 'flex';
+    }
+    function toggleAdminFromMenu() {
+      closeSideMenu();
+      if (isAdmin) {
+        socket.emit('admin logout');
+      } else {
+        const secret = prompt('הכנס קוד מנהל:');
+        if (secret) socket.emit('admin login', secret);
+      }
+    }
+    function openReportsFromMenu() {
+      closeSideMenu();
+      renderReports();
+      document.getElementById('adminReportsModal').style.display = 'flex';
+    }
 
     // בחירת אימוג'י
     const picker = document.getElementById('emojiPicker');
@@ -461,6 +538,7 @@
     socket.on('admin status', ({ isAdmin: ok }) => {
       isAdmin = ok;
       document.getElementById('adminReportsBtn').classList.toggle('hidden', !isAdmin);
+      document.getElementById('menuReportsBtn').classList.toggle('hidden', !isAdmin);
       if (isAdmin) {
         showToast('מצב מנהל סמוי הופעל.');
         document.querySelectorAll('.msg-wrap').forEach(w => {
@@ -529,4 +607,3 @@
   </script>
 </body>
 </html>
-```
