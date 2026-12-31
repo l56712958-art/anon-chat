@@ -74,6 +74,7 @@
     .menu-item {
       width: 100%; text-align: right; padding: 11px 14px; border-radius: 10px;
       background: #0f172a; color: var(--text); font-size: 0.95rem;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
     }
     .menu-item.admin-danger {
       background: #450a0a; border: 1px solid #991b1b; color: #fecaca;
@@ -91,6 +92,7 @@
       font-size: 1rem; font-weight: 700; box-shadow: inset 0 1px 0 rgba(255,255,255,0.03);
     }
     .participant-row:hover, .wa-chat-row:hover { border-color: #475569; background: #111c33; }
+    .wa-info { display: flex; flex-direction: column; gap: 3px; width: 100%; min-width: 0; }
     .wa-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .wa-name { font-weight: 700; font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .wa-time { font-size: 0.72rem; color: var(--muted); flex-shrink: 0; }
@@ -302,24 +304,28 @@
           <div style="font-size:0.78rem; color:var(--muted);">מחובר לצ'אט</div>
         </div>
       </div>
-      <button class="menu-item" type="button" onclick="openRenameFromMenu()">✏️ שינוי כינוי</button>
-      <button class="menu-item" type="button" onclick="openReportFromMenu()">🚩 דיווח על משתמש</button>
-      <button class="menu-item" type="button" onclick="toggleAdminFromMenu()">🔐 מצב מנהל (קוד)</button>
-      <button class="menu-item hidden" id="menuReportsBtn" type="button" onclick="openReportsFromMenu()">📋 דיווחים למנהל</button>
-      <button class="menu-item hidden" id="menuAdminDmsBtn" type="button" onclick="openAdminDmsFromMenu()">🕵️ צ'אטים פרטיים (מנהל)</button>
-      <button class="menu-item admin-danger hidden" id="menuClearPublicBtn" type="button" onclick="adminClearPublicChat()">🗑️ מחק כל ההודעות בצ'אט הקבוצתי</button>
-      <button class="menu-item admin-danger hidden" id="menuClearAllDmsBtn" type="button" onclick="adminClearAllPrivateChats()">🗑️ מחק את כל הצ'אטים הפרטיים</button>
 
-      <div class="menu-section-title">👥 משתתפים בצ'אט (<span id="menuUsersCount">0</span>)</div>
-      <div class="participants-menu-list" id="menuParticipantsList">
+      <button class="menu-item" type="button" id="toggleParticipantsBtn" onclick="toggleParticipantsCollapse()">
+        <span>👥 משתתפים מחוברים (<span id="menuUsersCount">0</span>)</span>
+        <span id="participantsChevron">▾</span>
+      </button>
+      <div class="participants-menu-list hidden" id="menuParticipantsList">
         <div class="participant-row" style="color:var(--muted);">אין משתתפים מחוברים</div>
       </div>
+
+      <button class="menu-item" type="button" onclick="openRenameFromMenu()"><span>✏️ שינוי כינוי</span></button>
+      <button class="menu-item" type="button" onclick="openReportFromMenu()"><span>🚩 דיווח על משתמש</span></button>
+      <button class="menu-item" type="button" onclick="toggleAdminFromMenu()"><span>🔐 מצב מנהל (קוד)</span></button>
+      <button class="menu-item hidden" id="menuReportsBtn" type="button" onclick="openReportsFromMenu()"><span>📋 דיווחים למנהל</span></button>
+      <button class="menu-item hidden" id="menuAdminDmsBtn" type="button" onclick="openAdminDmsFromMenu()"><span>🕵️ צ'אטים פרטיים (מנהל)</span></button>
+      <button class="menu-item admin-danger hidden" id="menuClearPublicBtn" type="button" onclick="adminClearPublicChat()"><span>🗑️ מחק כל ההודעות בצ'אט הקבוצתי</span></button>
+      <button class="menu-item admin-danger hidden" id="menuClearAllDmsBtn" type="button" onclick="adminClearAllPrivateChats()"><span>🗑️ מחק את כל הצ'אטים הפרטיים</span></button>
 
       <div class="menu-section-title">💬 שיחות פרטיות</div>
       <div class="dm-menu-list" id="menuDmList">
         <div class="wa-chat-row" style="color:var(--muted);">אין שיחות פרטיות פתוחות</div>
       </div>
-      <button class="menu-item" type="button" style="color:#fca5a5; margin-top:auto;" onclick="leaveChatFromMenu()">🚪 עזיבת הצ'אט</button>
+      <button class="menu-item" type="button" style="color:#fca5a5; margin-top:auto;" onclick="leaveChatFromMenu()"><span>🚪 עזיבת הצ'אט</span></button>
     </aside>
   </div>
 
@@ -510,6 +516,13 @@
     let replyingTo = null;
     let reactionTarget = null;
     let activeEmojiCategoryIdx = 0;
+
+    function toggleParticipantsCollapse() {
+      const list = document.getElementById('menuParticipantsList');
+      const chevron = document.getElementById('participantsChevron');
+      const isHidden = list.classList.toggle('hidden');
+      chevron.textContent = isHidden ? '▾' : '▴';
+    }
 
     function adminClearPublicChat() {
       if (!isAdmin) return;
@@ -971,18 +984,6 @@
       document.getElementById('renameModal').style.display = 'flex';
       document.getElementById('renameInput').focus();
     }
-
-    document.getElementById('saveRenameBtn').onclick = () => {
-      const inp = document.getElementById('renameInput');
-      const cleanNick = (inp.value || 'אנונימי').trim().slice(0, 20);
-      const cleanEmoji = blockedEmojis.has(selectedEmoji) ? emojis[0] : selectedEmoji;
-      myNick = cleanNick;
-      saveProfile(cleanNick, cleanEmoji);
-      nickInputEl.value = cleanNick;
-      socket.emit('update profile', { nick: cleanNick, emoji: cleanEmoji });
-      closeModals();
-      showToast('הכינוי עודכן.');
-    };
 
     function leaveChatFromMenu() {
       closeSideMenu();
