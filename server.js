@@ -36,7 +36,12 @@ const reports = [];
 const publicMessages = []; // היסטוריית הקבוצה הכללית (מסונכרנת עם DB אם קיים)
 const adminDmLogs = []; // היסטוריית הודעות פרטיות בזיכרון
 const customGroups = new Map(); // קבוצות מרובות משתתפים בזיכרון
-const ALLOWED_STICKERS = new Set(['lol', 'heart', 'thumbsup', 'fire', 'wow', 'clap']);
+const ALLOWED_STICKERS = new Set([
+  'lol', 'heart', 'thumbsup', 'fire', 'wow', 'clap',
+  'love', 'cry', 'angry', 'party', 'thinking', 'sleep',
+  'mindblown', 'cool', 'kiss', 'pray', 'ok', 'hundred',
+  'rocket', 'sparkles', 'poop', 'ghost', 'alien', 'crown'
+]);
 let reportSeq = 1;
 let msgSeq = 1;
 let groupSeq = 1;
