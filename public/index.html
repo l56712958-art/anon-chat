@@ -201,6 +201,21 @@
       cursor: pointer;
     }
 
+    .reactions-row {
+      margin-top: 6px;
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-size: 12px;
+    }
+
+    .reaction-chip {
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 1px 8px;
+    }
+
     /* פס ציטוט ושורת שליחה */
     #replyBar {
       background: var(--panel);
@@ -415,9 +430,7 @@
         lastReadMsgId = String(msgId);
         try {
           localStorage.setItem(getLastReadStorageKey(currentNick), lastReadMsgId);
-        } catch (_err) {
-          // התעלמות משגיאות אחסון מקומי (למשל מצב פרטי)
-        }
+        } catch (_err) {}
       }
 
       function isScrolledUp() {
@@ -483,6 +496,30 @@
         }
         unreadSinceScroll = 0;
         updateJumpButton();
+      }
+
+      function renderReactions(el, reactions) {
+        let row = el.querySelector('.reactions-row');
+        if (!row) {
+          row = document.createElement('div');
+          row.className = 'reactions-row';
+          el.appendChild(row);
+        }
+        row.innerHTML = '';
+        if (!reactions || typeof reactions !== 'object') return;
+
+        const counts = new Map();
+        for (const emoji of Object.values(reactions)) {
+          if (!emoji) continue;
+          counts.set(emoji, (counts.get(emoji) || 0) + 1);
+        }
+
+        for (const [emoji, count] of counts.entries()) {
+          const chip = document.createElement('span');
+          chip.className = 'reaction-chip';
+          chip.textContent = `${emoji} ${count}`;
+          row.appendChild(chip);
+        }
       }
 
       function renderStickerBar() {
@@ -581,6 +618,7 @@
         }
 
         bubble.appendChild(actions);
+        renderReactions(bubble, m.reactions);
         messagesBox.appendChild(bubble);
 
         if (shouldAutoScroll) {
@@ -678,6 +716,12 @@
           unreadSinceScroll = 0;
         }
         updateJumpButton();
+      });
+
+      socket.on('reaction updated', ({ msgId, reactions }) => {
+        const el = messagesBox.querySelector('[data-msg-id="' + CSS.escape(msgId) + '"]');
+        if (!el) return;
+        renderReactions(el, reactions);
       });
 
       socket.on('message edited', ({ msgId, text, edited }) => {
