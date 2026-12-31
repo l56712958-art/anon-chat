@@ -533,6 +533,7 @@
     let reactionTarget = null;
     let editingTarget = null;
     let activeEmojiCategoryIdx = 0;
+    let isJoiningInFlight = false;
 
     function toggleParticipantsCollapse() {
       const list = document.getElementById('menuParticipantsList');
@@ -1098,14 +1099,15 @@
         showToast('יש להזין כינוי לפני הכניסה לצ׳אט.', true);
         return;
       }
+      if (isJoiningInFlight) return;
       const cleanEmoji = blockedEmojis.has(emoji) ? emojis[0] : (emoji || emojis[0]);
       myNick = cleanNick;
-      saveProfile(cleanNick, cleanEmoji);
+      selectedEmoji = cleanEmoji;
+      isJoiningInFlight = true;
       if (!socket.connected) {
         socket.connect();
       }
       socket.emit('join chat', { nick: cleanNick, emoji: cleanEmoji });
-      document.getElementById('loginScreen').style.display = 'none';
     }
 
     const nickInputEl = document.getElementById('nickInput');
@@ -1113,6 +1115,21 @@
       nickInputEl.value = savedProfile.nick;
       joinChatWithProfile(savedProfile.nick, savedProfile.emoji);
     }
+
+    socket.on('join success', ({ nick, emoji }) => {
+      isJoiningInFlight = false;
+      myNick = nick;
+      selectedEmoji = emoji;
+      saveProfile(nick, emoji);
+      document.getElementById('loginScreen').style.display = 'none';
+    });
+
+    socket.on('join error', (msg) => {
+      isJoiningInFlight = false;
+      document.getElementById('loginScreen').style.display = 'flex';
+      nickInputEl.focus();
+      showToast(msg || 'לא ניתן להתחבר עם כינוי זה.', true);
+    });
 
     document.getElementById('joinBtn').onclick = () => {
       joinChatWithProfile(nickInputEl.value, selectedEmoji);
@@ -1134,13 +1151,21 @@
         return;
       }
       const cleanEmoji = blockedEmojis.has(selectedEmoji) ? emojis[0] : selectedEmoji;
-      myNick = cleanNick;
-      saveProfile(cleanNick, cleanEmoji);
-      nickInputEl.value = cleanNick;
       socket.emit('update profile', { nick: cleanNick, emoji: cleanEmoji });
+    };
+
+    socket.on('profile updated', ({ nick, emoji }) => {
+      myNick = nick;
+      selectedEmoji = emoji;
+      saveProfile(nick, emoji);
+      nickInputEl.value = nick;
       closeModals();
       showToast('הכינוי עודכן.');
-    };
+    });
+
+    socket.on('profile error', (msg) => {
+      showToast(msg || 'הכינוי כבר תפוס.', true);
+    });
 
     document.getElementById('chatForm').onsubmit = (e) => {
       e.preventDefault();
