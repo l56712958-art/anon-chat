@@ -1627,6 +1627,32 @@
       alert(msg);
       location.reload();
     });
+
+    socket.on('user purged', ({ nick }) => {
+      if (!nick) return;
+      directory = directory.filter((u) => u.nick !== nick);
+      if (dmHistory[nick]) delete dmHistory[nick];
+      if (dmPeers[nick]) delete dmPeers[nick];
+      if (dmUnread[nick]) delete dmUnread[nick];
+      adminDmLogs = adminDmLogs.filter((m) => {
+        const a = m.fromNick || m.fromName;
+        const b = m.toNick || m.toName;
+        return a !== nick && b !== nick;
+      });
+      if (activeDmPeerNick === nick) {
+        activeDmPeerNick = null;
+        activeDmUserId = null;
+        closeModals();
+      }
+      if (activeAdminConvKey && activeAdminConvKey.split('__').includes(nick)) {
+        activeAdminConvKey = null;
+        closeModals();
+      }
+      renderMenuParticipants();
+      renderDmMenuList();
+      renderUsersList();
+      renderAdminDms();
+    });
   </script>
 </body>
 </html>
