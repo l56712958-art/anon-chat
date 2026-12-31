@@ -85,12 +85,12 @@
       display: flex; flex-direction: column; gap: 6px; max-height: 210px; overflow-y: auto;
     }
     .participant-row, .wa-chat-row {
-      width: 100%; text-align: right; padding: 12px 14px; border-radius: 12px;
-      background: #0f172a; border: 1px solid var(--border); color: var(--text);
-      display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 0.95rem;
+      width: 100%; text-align: right; padding: 14px 16px; border-radius: 14px;
+      background: #0d1526; border: 1px solid #26354d; color: #f8fafc;
+      display: flex; align-items: center; justify-content: flex-start; gap: 10px;
+      font-size: 1rem; font-weight: 700; box-shadow: inset 0 1px 0 rgba(255,255,255,0.03);
     }
-    .participant-row:hover, .wa-chat-row:hover { border-color: var(--primary); }
-    .wa-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .participant-row:hover, .wa-chat-row:hover { border-color: #475569; background: #111c33; }
     .wa-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .wa-name { font-weight: 700; font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .wa-time { font-size: 0.72rem; color: var(--muted); flex-shrink: 0; }
@@ -759,7 +759,7 @@
         btn.type = 'button';
         btn.className = 'participant-row';
         const nameSpan = document.createElement('span');
-        nameSpan.textContent = `${u.name}${isMe ? ' (אתה)' : ''}`;
+        nameSpan.textContent = `${u.emoji || '😀'} ${u.nick}${isMe ? ' (אתה)' : ''}`;
         btn.appendChild(nameSpan);
         if (!isMe) {
           btn.onclick = () => {
