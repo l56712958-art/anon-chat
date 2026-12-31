@@ -14,6 +14,7 @@ const ADMIN_SECRET = process.env.ADMIN_SECRET || '1234';
 app.use(express.static(path.join(__dirname, 'public')));
 
 const users = new Map();
+const knownUsers = new Map(); // כל המשתמשים שנכנסו לצ'אט (גם לא מחוברים)
 const admins = new Set();
 const reports = [];
 const publicMessages = []; // היסטוריית הקבוצה הכללית
@@ -23,13 +24,39 @@ let msgSeq = 1;
 let dmSeq = 1;
 
 function getDirectory() {
-  return Array.from(users.entries()).map(([socketId, u]) => ({
-    socketId: socketId,
-    name: u.emoji + ' ' + u.nick,
-    nick: u.nick,
-    emoji: u.emoji,
-    online: true
-  }));
+  const onlineByNick = new Map();
+  for (const [socketId, u] of users.entries()) {
+    onlineByNick.set(u.nick.toLowerCase(), { socketId, u });
+  }
+
+  // בונים רשימה של כל המשתמשים שהיו בצ'אט, תוך עדיפות למחוברים כרגע
+  const allEntries = [];
+  const seenNicks = new Set();
+
+  for (const [socketId, u] of users.entries()) {
+    const key = u.nick.toLowerCase();
+    seenNicks.add(key);
+    allEntries.push({
+      socketId,
+      name: u.emoji + ' ' + u.nick,
+      nick: u.nick,
+      emoji: u.emoji,
+      online: true
+    });
+  }
+
+  for (const [key, u] of knownUsers.entries()) {
+    if (seenNicks.has(key)) continue;
+    allEntries.push({
+      socketId: null,
+      name: u.emoji + ' ' + u.nick,
+      nick: u.nick,
+      emoji: u.emoji,
+      online: false
+    });
+  }
+
+  return allEntries;
 }
 
 function broadcastStats() {
@@ -77,6 +104,7 @@ io.on('connection', (socket) => {
 
     const cleanEmoji = emoji || '😀';
     users.set(socket.id, { nick: cleanNick, emoji: cleanEmoji, room: 'general', online: true });
+    knownUsers.set(cleanNick.toLowerCase(), { nick: cleanNick, emoji: cleanEmoji });
     socket.join('general');
 
     socket.emit('join success', { nick: cleanNick, emoji: cleanEmoji });
@@ -103,7 +131,9 @@ io.on('connection', (socket) => {
       return;
     }
     const cleanEmoji = emoji || existing.emoji || '😀';
+    knownUsers.delete(existing.nick.toLowerCase());
     users.set(socket.id, { ...existing, nick: cleanNick, emoji: cleanEmoji });
+    knownUsers.set(cleanNick.toLowerCase(), { nick: cleanNick, emoji: cleanEmoji });
     socket.emit('profile updated', { nick: cleanNick, emoji: cleanEmoji });
     broadcastStats();
   });
@@ -276,25 +306,28 @@ io.on('connection', (socket) => {
       socket.emit('admin dm history', adminDmLogs);
     } else {
       socket.emit('admin status', { isAdmin: false });
+  // מחיקת שיחה פרטית ספציפית עבור המשתמש הנוכחי (או מנהל)
+  socket.on('delete private conversation', ({ peerNick }) => {
+    const user = users.get(socket.id);
+    if (!user || !peerNick) return;
+    const myNick = user.nick;
+    for (let i = adminDmLogs.length - 1; i >= 0; i--) {
+      const m = adminDmLogs[i];
+      const a = m.fromNick || m.fromName;
+      const b = m.toNick || m.toName;
+      const match = (a === myNick && b === peerNick) || (a === peerNick && b === myNick);
+      if (match) {
+        adminDmLogs.splice(i, 1);
+      }
     }
-  });
-
-  socket.on('admin logout', () => {
-    admins.delete(socket.id);
-    socket.emit('admin status', { isAdmin: false });
-  });
-
-  socket.on('admin delete', (msgId) => {
-    if (!admins.has(socket.id)) return;
-    const idx = publicMessages.findIndex((m) => m.id === msgId);
-    if (idx !== -1) publicMessages.splice(idx, 1);
-    io.emit('message deleted', msgId);
-  });
-
-  socket.on('admin clear public chat', () => {
-    if (!admins.has(socket.id)) return;
-    publicMessages.length = 0;
-    io.emit('public chat cleared');
+    socket.emit('private conversation cleared', { userA: myNick, userB: peerNick });
+    const peerEntry = Array.from(users.entries()).find(([, u]) => u.nick === peerNick);
+    if (peerEntry) {
+      io.to(peerEntry[0]).emit('private conversation cleared', { userA: myNick, userB: peerNick });
+    }
+    admins.forEach((adminId) => {
+      io.to(adminId).emit('admin dm history', adminDmLogs);
+    });
   });
 
   socket.on('admin clear private chats', (payload) => {
@@ -314,9 +347,6 @@ io.on('connection', (socket) => {
         }
       }
       io.emit('private conversation cleared', { userA, userB, removedIds });
-    } else {
-      adminDmLogs.length = 0;
-      io.emit('all private chats cleared');
     }
   });
 
