@@ -214,6 +214,7 @@
       <button class="menu-item" type="button" onclick="openReportFromMenu()">🚩 דיווח על משתמש</button>
       <button class="menu-item" type="button" onclick="toggleAdminFromMenu()">🔐 מצב מנהל (קוד)</button>
       <button class="menu-item hidden" id="menuReportsBtn" type="button" onclick="openReportsFromMenu()">📋 דיווחים למנהל</button>
+      <button class="menu-item hidden" id="menuAdminDmsBtn" type="button" onclick="openAdminDmsFromMenu()">🕵️ צ'אטים פרטיים (מנהל)</button>
       <div class="menu-section-title">💬 שיחות פרטיות</div>
       <div class="dm-menu-list" id="menuDmList">
         <div style="font-size:0.82rem; color:var(--muted); padding:4px;">אין שיחות פרטיות פתוחות</div>
@@ -302,6 +303,14 @@
     </div>
   </div>
 
+  <div class="modal-backdrop" id="adminDmsModal">
+    <div class="modal" style="max-width:440px;">
+      <h3 style="margin:0;">🕵️ צ'אטים פרטיים (מנהל סמוי)</h3>
+      <div id="adminDmList" style="display:flex; flex-direction:column; gap:8px; max-height:55vh; overflow-y:auto;"></div>
+      <button class="btn-sm" type="button" onclick="closeModals()">סגור</button>
+    </div>
+  </div>
+
   <div class="modal-backdrop" id="renameModal">
     <div class="modal">
       <h3 style="margin:0;">שינוי כינוי</h3>
@@ -369,6 +378,7 @@
     let dmPeers = {};
     let dmUnread = {};
     let currentReports = [];
+    let adminDmLogs = [];
     let replyingTo = null;
 
     function renderDmMenuList() {
@@ -482,12 +492,10 @@
       document.getElementById('adminReportsModal').style.display = 'flex';
     }
 
-    function openRenameFromMenu() {
+    function openAdminDmsFromMenu() {
       closeSideMenu();
-      const saved = loadSavedProfile();
-      document.getElementById('renameInput').value = saved ? saved.nick : nickInputEl.value;
-      document.getElementById('renameModal').style.display = 'flex';
-      document.getElementById('renameInput').focus();
+      renderAdminDms();
+      document.getElementById('adminDmsModal').style.display = 'flex';
     }
 
     document.getElementById('saveRenameBtn').onclick = () => {
@@ -816,6 +824,7 @@
       isAdmin = ok;
       document.getElementById('adminReportsBtn').classList.toggle('hidden', !isAdmin);
       document.getElementById('menuReportsBtn').classList.toggle('hidden', !isAdmin);
+      document.getElementById('menuAdminDmsBtn').classList.toggle('hidden', !isAdmin);
       if (isAdmin) {
         showToast('מצב מנהל סמוי הופעל.');
         document.querySelectorAll('.msg-wrap').forEach(w => {
@@ -829,44 +838,42 @@
       renderUsersList();
     });
 
-    socket.on('new report', (r) => {
-      showToast(`🚩 דיווח חדש על ${r.targetName}: ${r.reason}`, true);
+    socket.on('admin dm history', (logs) => {
+      adminDmLogs = Array.isArray(logs) ? logs : [];
+      renderAdminDms();
     });
 
-    socket.on('reports list', (list) => {
-      currentReports = list || [];
-      document.getElementById('repCount').textContent = currentReports.length;
-      renderReports();
+    socket.on('admin dm log', (entry) => {
+      adminDmLogs.push(entry);
+      if (adminDmLogs.length > 200) adminDmLogs.shift();
+      renderAdminDms();
+      if (isAdmin && document.getElementById('adminDmsModal').style.display !== 'flex') {
+        showToast(`🕵️ הודעה פרטית: ${entry.fromName} → ${entry.toName}`);
+      }
     });
 
-    document.getElementById('adminReportsBtn').onclick = () => {
-      renderReports();
-      document.getElementById('adminReportsModal').style.display = 'flex';
-    };
-
-    function renderReports() {
-      const box = document.getElementById('reportsList');
+    function renderAdminDms() {
+      const box = document.getElementById('adminDmList');
+      if (!box) return;
       box.innerHTML = '';
-      if (!currentReports.length) {
-        box.innerHTML = '<div style="color:#94a3b8; text-align:center;">אין דיווחים פתוחים.</div>';
+      if (!adminDmLogs.length) {
+        box.innerHTML = '<div style="color:#94a3b8; text-align:center;">אין הודעות פרטיות מתועדות.</div>';
         return;
       }
-      currentReports.forEach(r => {
+      adminDmLogs.slice().reverse().forEach((entry) => {
         const row = document.createElement('div');
         row.className = 'list-item';
         row.style.flexDirection = 'column';
         row.style.alignItems = 'flex-start';
-        row.innerHTML = `
-          <div><b>על:</b> ${r.targetName} | <b>מאת:</b> ${r.reporterName}</div>
-          <div style="font-size:0.85rem; color:#cbd5e1;">${r.reason} (${r.time})</div>
-        `;
-        const btn = document.createElement('button');
-        btn.className = 'btn-sm';
-        btn.style.background = '#22c55e';
-        btn.style.color = '#052e16';
-        btn.textContent = '✅ סמן כטופל (שלח הודעה למדווח)';
-        btn.onclick = () => socket.emit('resolve report', r.id);
-        row.appendChild(btn);
+        const header = document.createElement('div');
+        header.style.fontSize = '0.82rem';
+        header.style.color = '#93c5fd';
+        header.textContent = `${entry.fromName || entry.fromId} → ${entry.toName || entry.toId} (${entry.time || ''})`;
+        const body = document.createElement('div');
+        body.style.fontSize = '0.92rem';
+        body.textContent = entry.text;
+        row.appendChild(header);
+        row.appendChild(body);
         box.appendChild(row);
       });
     }
