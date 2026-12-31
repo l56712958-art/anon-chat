@@ -306,6 +306,20 @@ io.on('connection', (socket) => {
       socket.emit('admin dm history', adminDmLogs);
     } else {
       socket.emit('admin status', { isAdmin: false });
+    }
+  });
+
+  socket.on('admin logout', () => {
+    admins.delete(socket.id);
+    socket.emit('admin status', { isAdmin: false });
+  });
+
+  socket.on('admin clear public chat', () => {
+    if (!admins.has(socket.id)) return;
+    publicMessages.length = 0;
+    io.emit('public chat cleared');
+  });
+
   // מחיקת שיחה פרטית ספציפית עבור המשתמש הנוכחי (או מנהל)
   socket.on('delete private conversation', ({ peerNick }) => {
     const user = users.get(socket.id);
