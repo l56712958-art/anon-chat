@@ -781,6 +781,7 @@
 
     <button class="menu-item" type="button" id="openRenameBtn">✏️ שינוי כינוי</button>
     <button class="menu-item" type="button" id="openCreateGroupBtn">➕ פתיחת קבוצה חדשה</button>
+    <button class="menu-item" type="button" id="enableNotifBtn">🔔 הפעל התראות טלפון</button>
     <button class="menu-item" type="button" id="openReportMenuBtn">🚩 דיווח על משתמש</button>
     <button class="menu-item" type="button" id="adminModeBtn">🔐 מצב מנהל (קוד)</button>
     <button class="menu-item hidden" type="button" id="adminReportsMenuBtn">📋 דיווחים למנהל (<span id="menuReportsCount">0</span>)</button>
@@ -1033,6 +1034,47 @@
       document.getElementById('themeToggleBtn').textContent = isLightTheme ? '🌙 מצב חשוך' : '☀️ מצב בהיר';
       localStorage.setItem('anonChatTheme', isLightTheme ? 'light' : 'dark');
     };
+
+    // התראות טלפון / דפדפן
+    const enableNotifBtn = document.getElementById('enableNotifBtn');
+    function updateNotifBtnState() {
+      if (!('Notification' in window)) {
+        enableNotifBtn.textContent = '🔕 הדפדפן לא תומך בהתראות';
+        return;
+      }
+      if (Notification.permission === 'granted') {
+        enableNotifBtn.textContent = '🔔 התראות טלפון פעילות';
+      } else if (Notification.permission === 'denied') {
+        enableNotifBtn.textContent = '🔕 התראות חסומות בהגדרות';
+      } else {
+        enableNotifBtn.textContent = '🔔 הפעל התראות טלפון';
+      }
+    }
+    updateNotifBtnState();
+
+    enableNotifBtn.onclick = async () => {
+      if (!('Notification' in window)) {
+        showToast('הדפדפן לא תומך בהתראות');
+        return;
+      }
+      const permission = await Notification.requestPermission();
+      updateNotifBtnState();
+      if (permission === 'granted') {
+        showToast('התראות טלפון הופעלו!');
+        new Notification('צ\'אט אנונימי', { body: 'תקבל התראה כאן כשישלחו הודעה חדשה' });
+      } else {
+        showToast('לא ניתן להפעיל התראות ללא אישור');
+      }
+    };
+
+    function sendPhoneNotification(title, body) {
+      if (!('Notification' in window)) return;
+      if (Notification.permission !== 'granted') return;
+      if (document.visibilityState === 'visible') return;
+      try {
+        new Notification(title, { body });
+      } catch (e) {}
+    }
 
     // בחירת צבע התראות
     function initToastColorPicker() {
@@ -1298,6 +1340,9 @@
     socket.on('chat message', (msg) => {
       publicMessages.push(msg);
       renderPublicMessages();
+      if (msg.nick !== myNick) {
+        sendPhoneNotification((msg.emoji || '💬') + ' ' + msg.nick, msg.text);
+      }
     });
 
     socket.on('message edited', ({ msgId, text, edited }) => {
@@ -1561,6 +1606,9 @@
       } else if (msg.fromNick !== myNick) {
         showToast('הודעה פרטית מ-' + msg.fromNick);
       }
+      if (msg.fromNick !== myNick) {
+        sendPhoneNotification('הודעה פרטית מ-' + msg.fromNick, msg.text);
+      }
     });
 
     socket.on('private message edited', ({ dmId, text, edited }) => {
@@ -1737,6 +1785,9 @@
         renderGroupMessages();
       } else if (msg.nick !== myNick) {
         showToast('הודעה בקבוצה ' + (g ? g.name : '') + ' מ-' + msg.nick);
+      }
+      if (msg.nick !== myNick) {
+        sendPhoneNotification('👥 ' + (g ? g.name : 'קבוצה') + ' • ' + msg.nick, msg.text);
       }
     });
 
