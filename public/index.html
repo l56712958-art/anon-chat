@@ -41,11 +41,6 @@
       display: none !important;
     }
 
-    /* הסתרת כפתור המחוברים בכותרת העליונה - מוצג רק בתפריט שלוש הפסים */
-    #onlineBtn, .header-online-btn {
-      display: none !important;
-    }
-
     /* מסך כניסה */
     #loginScreen {
       position: fixed;
@@ -962,6 +957,7 @@
     });
 
     document.getElementById('openMenuBtn').onclick = openMenu;
+    document.getElementById('onlineBtn').onclick = openMenu;
 
     // שמירת פרופיל אוטומטית אם קיים
     const saved = localStorage.getItem('anonChatProfile');
