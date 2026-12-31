@@ -1,4 +1,4 @@
-```javascript
+
 const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
@@ -163,4 +163,3 @@ io.on('connection', (socket) => {
 server.listen(PORT, () => {
   console.log('Server running on port ' + PORT);
 });
-```
