@@ -156,6 +156,86 @@ io.on('connection', (socket) => {
     io.to(msg.room).emit('chat message', msg);
   });
 
+  // תגובה באימוג'י להודעה ציבורית
+  socket.on('toggle reaction', ({ msgId, emoji }) => {
+    const user = users.get(socket.id);
+    if (!user || !msgId || !emoji) return;
+    const msg = publicMessages.find((m) => m.id === msgId);
+    if (!msg) return;
+
+    if (!msg.reactions || typeof msg.reactions !== 'object') {
+      msg.reactions = {};
+    }
+
+    if (msg.reactions[user.nick] === emoji) {
+      delete msg.reactions[user.nick];
+    } else {
+      msg.reactions[user.nick] = emoji;
+    }
+
+    io.to(msg.room || 'general').emit('reaction updated', {
+      msgId: msg.id,
+      reactions: msg.reactions
+    });
+  });
+
+  // עריכת הודעה ציבורית
+  socket.on('edit message', ({ msgId, text }) => {
+    const user = users.get(socket.id);
+    if (!user || !msgId || !text || !text.trim()) return;
+    const msg = publicMessages.find((m) => m.id === msgId);
+    if (!msg) return;
+    if (msg.nick !== user.nick && !admins.has(socket.id)) return;
+
+    msg.text = text.trim().slice(0, 500);
+    msg.edited = true;
+    io.to(msg.room || 'general').emit('message edited', {
+      msgId: msg.id,
+      text: msg.text,
+      edited: true
+    });
+  });
+
+  // מחיקת הודעה ציבורית
+  socket.on('delete message', (msgId) => {
+    const user = users.get(socket.id);
+    if (!user || !msgId) return;
+    const idx = publicMessages.findIndex((m) => m.id === msgId);
+    if (idx === -1) return;
+    const msg = publicMessages[idx];
+    if (msg.nick !== user.nick && !admins.has(socket.id)) return;
+
+    publicMessages.splice(idx, 1);
+    io.to(msg.room || 'general').emit('message deleted', msgId);
+  });
+
+  // תגובה באימוג'י להודעה פרטית
+  socket.on('toggle private reaction', ({ dmId, emoji }) => {
+    const user = users.get(socket.id);
+    if (!user || !dmId || !emoji) return;
+    const dm = adminDmLogs.find((m) => m.id === dmId);
+    if (!dm) return;
+
+    if (!dm.reactions || typeof dm.reactions !== 'object') {
+      dm.reactions = {};
+    }
+
+    if (dm.reactions[user.nick] === emoji) {
+      delete dm.reactions[user.nick];
+    } else {
+      dm.reactions[user.nick] = emoji;
+    }
+
+    for (const [sid, u] of users.entries()) {
+      if (u.nick === dm.fromNick || u.nick === dm.toNick || admins.has(sid)) {
+        io.to(sid).emit('private reaction updated', {
+          dmId: dm.id,
+          reactions: dm.reactions
+        });
+      }
+    }
+  });
+
   // חיווי הקלדה בקבוצה הראשית
   socket.on('typing public', (isTyping) => {
     const user = users.get(socket.id);
