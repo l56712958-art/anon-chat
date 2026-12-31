@@ -582,6 +582,12 @@
       white-space: pre-wrap;
     }
 
+    .msg-sticker {
+      font-size: 54px;
+      line-height: 1.1;
+      padding: 2px 0;
+    }
+
     .msg-meta {
       display: flex;
       align-items: center;
@@ -617,6 +623,25 @@
       justify-content: space-between;
       font-size: 13px;
       color: var(--muted);
+    }
+
+    #stickerBar {
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      gap: 8px;
+    }
+
+    .sticker-btn {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      font-size: 28px;
+      padding: 6px 10px;
+      cursor: pointer;
     }
 
     #chatForm {
@@ -840,6 +865,16 @@
   <!-- חיווי מקליד בקבוצה הראשית -->
   <div id="publicTypingIndicator" class="typing-indicator hidden"></div>
 
+  <!-- סרגל סטיקרים -->
+  <div id="stickerBar" class="hidden">
+    <button class="sticker-btn" type="button" data-sticker="lol">😂</button>
+    <button class="sticker-btn" type="button" data-sticker="heart">❤️</button>
+    <button class="sticker-btn" type="button" data-sticker="thumbsup">👍</button>
+    <button class="sticker-btn" type="button" data-sticker="fire">🔥</button>
+    <button class="sticker-btn" type="button" data-sticker="wow">😮</button>
+    <button class="sticker-btn" type="button" data-sticker="clap">👏</button>
+  </div>
+
   <!-- פס תגובה -->
   <div id="replyBar" class="hidden">
     <span id="replyBarText"></span>
@@ -848,6 +883,7 @@
 
   <!-- טופס שליחה -->
   <form id="chatForm">
+    <button class="menu-btn" id="toggleStickerBtn" type="button" title="סטיקרים">🎭</button>
     <input id="msgInput" type="text" placeholder="כתוב הודעה..." autocomplete="off" />
     <button class="btn" type="submit">שלח</button>
   </form>
@@ -1007,6 +1043,15 @@
       'לבבות': ['❤️','🧡','💛','💚','💙','💜','🖤','🤍','💔','❤️‍🔥','💖','💘','💝','💞','💓','✨','⭐','🔥'],
       'ידיים': ['👍','👎','👌','✌️','🤞','🤟','👏','🙌','🤝','🙏','💪','🫡','🫶','👋','🖐️','🤙','☝️','👇'],
       'חיות ועוד': ['🐶','🐱','🐼','🦊','🦁','🐯','🐸','🐵','🦄','🐝','🦋','🐢','🐬','🍕','🍔','🍟','☕','⚽']
+    };
+
+    const STICKER_MAP = {
+      lol: '😂',
+      heart: '❤️',
+      thumbsup: '👍',
+      fire: '🔥',
+      wow: '😮',
+      clap: '👏'
     };
 
     let myNick = '';
@@ -1270,8 +1315,8 @@
 
     socket.on('kicked', (msg) => {
       localStorage.removeItem('anonChatProfile');
-      alert(msg || 'נחסמת מהצ\'אט');
-      location.reload();
+      showToast(msg || 'נחסמת מהצ\'אט');
+      setTimeout(() => location.reload(), 1200);
     });
 
     socket.on('stats update', (data) => {
@@ -1327,10 +1372,8 @@
 
     document.getElementById('actionKickBtn').onclick = () => {
       if (!selectedUser || !selectedUser.socketId) return;
-      if (confirm('לחסום לצמיתות את ' + selectedUser.nick + '?')) {
-        socket.emit('admin kick', selectedUser.socketId);
-        closeModal('userActionModal');
-      }
+      socket.emit('admin kick', selectedUser.socketId);
+      closeModal('userActionModal');
     };
 
     const messagesContainer = document.getElementById('messages');
@@ -1372,7 +1415,7 @@
         lastReadMsgId && container.querySelector('.msg-row[data-msg-id="' + CSS.escape(lastReadMsgId) + '"]')
       );
 
-      if (!hasAnchor && nearBottom && unreadCountWhileScrolled === 0) {
+      if (nearBottom) {
         btn.classList.add('hidden');
         btn.classList.remove('has-unread');
         scrollUnreadBadge.classList.add('hidden');
@@ -1446,7 +1489,7 @@
       updateScrollButtonUI();
 
       if (msg.nick !== myNick) {
-        sendPhoneNotification((msg.emoji || '💬') + ' ' + msg.nick, msg.text);
+        sendPhoneNotification((msg.emoji || '💬') + ' ' + msg.nick, msg.text || 'סטיקר');
       }
     });
 
@@ -1527,10 +1570,19 @@
           bubble.appendChild(q);
         }
 
-        const txt = document.createElement('div');
-        txt.className = 'msg-text';
-        txt.textContent = m.text;
-        bubble.appendChild(txt);
+        if (m.stickerId && STICKER_MAP[m.stickerId]) {
+          const st = document.createElement('div');
+          st.className = 'msg-sticker';
+          st.textContent = STICKER_MAP[m.stickerId];
+          bubble.appendChild(st);
+        }
+
+        if (m.text) {
+          const txt = document.createElement('div');
+          txt.className = 'msg-text';
+          txt.textContent = m.text;
+          bubble.appendChild(txt);
+        }
 
         const meta = document.createElement('div');
         meta.className = 'msg-meta';
@@ -1549,6 +1601,20 @@
       }
       updateScrollButtonUI();
     }
+
+    // סטיקרים
+    const stickerBar = document.getElementById('stickerBar');
+    document.getElementById('toggleStickerBtn').onclick = () => {
+      stickerBar.classList.toggle('hidden');
+    };
+    stickerBar.querySelectorAll('.sticker-btn').forEach((btn) => {
+      btn.onclick = () => {
+        const stickerId = btn.getAttribute('data-sticker');
+        socket.emit('chat message', { room: 'general', text: '', replyTo: replyToMsg, stickerId });
+        stickerBar.classList.add('hidden');
+        cancelReply();
+      };
+    });
 
     document.getElementById('msgInput').addEventListener('input', () => {
       socket.emit('typing public', true);
@@ -1587,7 +1653,7 @@
       const canModify = isMine || isAdmin;
       document.getElementById('msgReactionPicker').classList.add('hidden');
       document.getElementById('msgReplyActionBtn').classList.toggle('hidden', isPrivate);
-      document.getElementById('msgEditActionBtn').classList.toggle('hidden', !canModify);
+      document.getElementById('msgEditActionBtn').classList.toggle('hidden', !canModify || Boolean(msg.stickerId));
       document.getElementById('msgDeleteActionBtn').classList.toggle('hidden', !canModify);
       openModal('msgActionModal');
     }
@@ -1601,7 +1667,7 @@
 
     document.getElementById('msgReplyActionBtn').onclick = () => {
       if (!selectedMsg) return;
-      replyToMsg = { id: selectedMsg.id, nick: selectedMsg.nick, emoji: selectedMsg.emoji, text: selectedMsg.text.slice(0, 80) };
+      replyToMsg = { id: selectedMsg.id, nick: selectedMsg.nick, emoji: selectedMsg.emoji, text: (selectedMsg.text || 'סטיקר').slice(0, 80) };
       document.getElementById('replyBarText').textContent = 'משיב ל-' + replyToMsg.nick + ': ' + replyToMsg.text;
       document.getElementById('replyBar').classList.remove('hidden');
       closeModal('msgActionModal');
@@ -1616,7 +1682,7 @@
     document.getElementById('msgEditActionBtn').onclick = () => {
       if (!selectedMsg) return;
       closeModal('msgActionModal');
-      document.getElementById('editMsgInput').value = selectedMsg.text;
+      document.getElementById('editMsgInput').value = selectedMsg.text || '';
       openModal('editMsgModal');
     };
 
@@ -1648,16 +1714,14 @@
     };
 
     document.getElementById('leaveChatBtn').onclick = () => {
-      if (confirm('לצאת מהצ\'אט?')) {
-        socket.emit('leave chat');
-        localStorage.removeItem('anonChatProfile');
-        myNick = '';
-        lastReadMsgId = null;
-        unreadCountWhileScrolled = 0;
-        closeMenu();
-        document.getElementById('nickInput').value = '';
-        document.getElementById('loginScreen').classList.remove('hidden');
-      }
+      socket.emit('leave chat');
+      localStorage.removeItem('anonChatProfile');
+      myNick = '';
+      lastReadMsgId = null;
+      unreadCountWhileScrolled = 0;
+      closeMenu();
+      document.getElementById('nickInput').value = '';
+      document.getElementById('loginScreen').classList.remove('hidden');
     };
 
     socket.on('left chat', () => {
@@ -1665,9 +1729,69 @@
       document.getElementById('loginScreen').classList.remove('hidden');
     });
 
+    // הודעות פרטיות
+    socket.on('private history', (msgs) => {
+      privateMessages = msgs || [];
+      renderMenuPrivateChats();
+      if (currentPmPeer || currentAdminSpyPair) renderPmMessages();
+    });
+
+    socket.on('private reaction updated', ({ dmId, reactions }) => {
+      const m = privateMessages.find((x) => x.id === dmId);
+      if (m) m.reactions = reactions;
+      const a = adminDmLogs.find((x) => x.id === dmId);
+      if (a) a.reactions = reactions;
+      if (currentPmPeer || currentAdminSpyPair) renderPmMessages();
+    });
+
+    socket.on('private conversation cleared', ({ userA, userB }) => {
+      privateMessages = privateMessages.filter((m) => {
+        const a = m.fromNick || m.fromName;
+        const b = m.toNick || m.toName;
+        return !((a === userA && b === userB) || (a === userB && b === userA));
+      });
+      renderMenuPrivateChats();
+      if (currentPmPeer && (currentPmPeer.nick === userA || currentPmPeer.nick === userB)) {
+        renderPmMessages();
+      }
+      if (currentAdminSpyPair) {
+        closeModal('pmModal');
+        currentAdminSpyPair = null;
+      }
+    });
+
+    function getPrivatePeers() {
+      const map = new Map();
+      privateMessages.forEach((m) => {
+        const peerNick = m.fromNick === myNick ? m.toNick : m.fromNick;
+        const peerEmoji = m.fromNick === myNick ? m.toEmoji : m.fromEmoji;
+        if (!peerNick) return;
+        const dirEntry = directory.find((u) => u.nick === peerNick);
+        map.set(peerNick, {
+          nick: peerNick,
+          emoji: (dirEntry && dirEntry.emoji) || peerEmoji || '😀',
+          socketId: dirEntry ? dirEntry.socketId : null,
+          online: dirEntry ? dirEntry.online : false
+        });
+      });
+      return Array.from(map.values());
+    }
+
     function renderMenuPrivateChats() {
       const list = document.getElementById('menuPrivateChatsList');
-      list.innerHTML = '<div class="participant-row" style="color:var(--muted);cursor:default;">אין שיחות פרטיות פתוחות</div>';
+      const peers = getPrivatePeers();
+      list.innerHTML = '';
+      if (!peers.length) {
+        list.innerHTML = '<div class="participant-row" style="color:var(--muted);cursor:default;">אין שיחות פרטיות פתוחות</div>';
+        return;
+      }
+      peers.forEach((p) => {
+        const row = document.createElement('div');
+        row.className = 'participant-row';
+        row.textContent = p.emoji + ' ' + p.nick;
+        row.onclick = () => { closeMenu(); openPrivateChat(p); };
+        list.appendChild(row);
+      });
     }
 
     function openPrivateChat(peer) {
@@ -1675,9 +1799,85 @@
       currentPmPeer = peer;
       document.getElementById('pmTitle').textContent = 'שיחה עם ' + peer.emoji + ' ' + peer.nick;
       document.getElementById('adminSpyBanner').classList.add('hidden');
+      document.getElementById('pmTypingIndicator').classList.add('hidden');
       document.getElementById('pmForm').classList.remove('hidden');
       openModal('pmModal');
+      renderPmMessages();
     }
+
+    function renderPmMessages() {
+      const box = document.getElementById('pmMessages');
+      box.innerHTML = '';
+      let list = [];
+      if (currentAdminSpyPair) {
+        const { userA, userB } = currentAdminSpyPair;
+        list = adminDmLogs.filter((m) => {
+          const a = m.fromNick || m.fromName;
+          const b = m.toNick || m.toName;
+          return (a === userA && b === userB) || (a === userB && b === userA);
+        });
+      } else if (currentPmPeer) {
+        list = privateMessages.filter(
+          (m) => (m.fromNick === myNick && m.toNick === currentPmPeer.nick) ||
+                 (m.fromNick === currentPmPeer.nick && m.toNick === myNick)
+        );
+      }
+
+      if (!list.length) {
+        box.innerHTML = '<div style="text-align:center;color:var(--muted);margin:auto;">אין הודעות בשיחה זו</div>';
+        return;
+      }
+
+      list.forEach((m) => {
+        const isMine = m.fromNick === myNick;
+        const row = document.createElement('div');
+        row.className = 'msg-row' + (isMine ? ' mine' : '');
+        const bubble = document.createElement('div');
+        bubble.className = 'msg-bubble';
+        bubble.onclick = () => openMsgActions(m, true);
+
+        const sender = document.createElement('div');
+        sender.className = 'msg-sender';
+        sender.textContent = (m.fromEmoji || '😀') + ' ' + m.fromNick;
+        bubble.appendChild(sender);
+
+        const txt = document.createElement('div');
+        txt.className = 'msg-text';
+        txt.textContent = m.text;
+        bubble.appendChild(txt);
+
+        const meta = document.createElement('div');
+        meta.className = 'msg-meta';
+        meta.textContent = m.time || '';
+        bubble.appendChild(meta);
+
+        row.appendChild(bubble);
+        row.appendChild(buildReactionsEl(m.reactions, true, m.id, m.fromNick));
+        box.appendChild(row);
+      });
+      box.scrollTop = box.scrollHeight;
+    }
+
+    document.getElementById('pmInput').addEventListener('input', () => {
+      if (!currentPmPeer) return;
+      const dirEntry = directory.find((u) => u.nick === currentPmPeer.nick && u.online);
+      if (!dirEntry || !dirEntry.socketId) return;
+      socket.emit('typing private', { targetId: dirEntry.socketId, isTyping: true });
+      clearTimeout(pmTypingTimer);
+      pmTypingTimer = setTimeout(() => {
+        socket.emit('typing private', { targetId: dirEntry.socketId, isTyping: false });
+      }, 1800);
+    });
+
+    socket.on('user typing private', ({ fromNick, fromEmoji, isTyping }) => {
+      const el = document.getElementById('pmTypingIndicator');
+      if (currentPmPeer && currentPmPeer.nick === fromNick && isTyping) {
+        el.textContent = (fromEmoji || '😀') + ' ' + fromNick + ' מקליד/ה...';
+        el.classList.remove('hidden');
+      } else if (currentPmPeer && currentPmPeer.nick === fromNick) {
+        el.classList.add('hidden');
+      }
+    });
 
     document.getElementById('openCreateGroupBtn').onclick = () => {
       closeMenu();
@@ -1706,6 +1906,7 @@
     socket.on('group message', (msg) => {
       const g = customGroups.find((x) => x.id === msg.groupId);
       if (g) { g.messages = g.messages || []; g.messages.push(msg); }
+      if (currentGroup && currentGroup.id === msg.groupId) renderGroupMessages();
       if (msg.nick !== myNick) sendPhoneNotification('👥 ' + (g ? g.name : 'קבוצה'), msg.text);
     });
 
@@ -1720,9 +1921,38 @@
         const row = document.createElement('div');
         row.className = 'participant-row';
         row.textContent = '👥 ' + g.name + ' (' + g.members.length + ')';
-        row.onclick = () => { closeMenu(); currentGroup = g; document.getElementById('groupChatTitle').textContent = '👥 ' + g.name; openModal('groupChatModal'); };
+        row.onclick = () => {
+          closeMenu();
+          currentGroup = g;
+          document.getElementById('groupChatTitle').textContent = '👥 ' + g.name;
+          openModal('groupChatModal');
+          renderGroupMessages();
+        };
         list.appendChild(row);
       });
+    }
+
+    function renderGroupMessages() {
+      const box = document.getElementById('groupMessages');
+      box.innerHTML = '';
+      const list = (currentGroup && currentGroup.messages) || [];
+      if (!list.length) {
+        box.innerHTML = '<div style="text-align:center;color:var(--muted);margin:auto;">אין הודעות בקבוצה</div>';
+        return;
+      }
+      list.forEach((m) => {
+        const isMine = m.nick === myNick;
+        const row = document.createElement('div');
+        row.className = 'msg-row' + (isMine ? ' mine' : '');
+        const bubble = document.createElement('div');
+        bubble.className = 'msg-bubble';
+        bubble.innerHTML = '<div class="msg-sender">' + (m.emoji || '😀') + ' ' + m.nick + '</div>' +
+          '<div class="msg-text">' + m.text + '</div>' +
+          '<div class="msg-meta">' + (m.time || '') + '</div>';
+        row.appendChild(bubble);
+        box.appendChild(row);
+      });
+      box.scrollTop = box.scrollHeight;
     }
 
     document.getElementById('groupChatForm').addEventListener('submit', (e) => {
@@ -1736,7 +1966,9 @@
     });
 
     document.getElementById('deleteCurrentPmBtn').onclick = () => {
-      if (currentPmPeer) {
+      if (currentAdminSpyPair) {
+        socket.emit('admin clear private chats', currentAdminSpyPair);
+      } else if (currentPmPeer) {
         socket.emit('delete private conversation', { peerNick: currentPmPeer.nick });
         closeModal('pmModal');
       }
@@ -1811,15 +2043,48 @@
     document.getElementById('adminReportsHeaderBtn').onclick = () => openModal('reportsListModal');
     document.getElementById('adminReportsMenuBtn').onclick = () => { closeMenu(); openModal('reportsListModal'); };
     document.getElementById('adminClearPublicBtn').onclick = () => {
-      if (confirm('למחוק את כל ההודעות בצ\'אט הקבוצתי?')) { socket.emit('admin clear public chat'); closeMenu(); }
+      socket.emit('admin clear public chat');
+      closeMenu();
     };
 
-    socket.on('admin dm history', (logs) => { adminDmLogs = logs || []; renderAdminDmsList(); });
+    socket.on('admin dm history', (logs) => {
+      adminDmLogs = logs || [];
+      renderAdminDmsList();
+      if (currentAdminSpyPair) renderPmMessages();
+    });
+
     document.getElementById('adminDmsMenuBtn').onclick = () => { closeMenu(); renderAdminDmsList(); openModal('adminDmsModal'); };
 
     function renderAdminDmsList() {
       const box = document.getElementById('adminDmsList');
-      box.innerHTML = adminDmLogs.length ? '' : '<div style="color:var(--muted);text-align:center;">אין שיחות פרטיות</div>';
+      box.innerHTML = '';
+      const pairs = new Map();
+      adminDmLogs.forEach((m) => {
+        const a = m.fromNick || m.fromName;
+        const b = m.toNick || m.toName;
+        const key = [a, b].sort().join('||');
+        if (!pairs.has(key)) pairs.set(key, { userA: a, userB: b });
+      });
+      if (!pairs.size) {
+        box.innerHTML = '<div style="color:var(--muted);text-align:center;">אין שיחות פרטיות</div>';
+        return;
+      }
+      pairs.forEach((pair) => {
+        const row = document.createElement('div');
+        row.className = 'participant-row';
+        row.textContent = pair.userA + ' ↔ ' + pair.userB;
+        row.onclick = () => {
+          closeModal('adminDmsModal');
+          currentPmPeer = null;
+          currentAdminSpyPair = pair;
+          document.getElementById('pmTitle').textContent = pair.userA + ' ↔ ' + pair.userB;
+          document.getElementById('adminSpyBanner').classList.remove('hidden');
+          document.getElementById('pmForm').classList.add('hidden');
+          renderPmMessages();
+          openModal('pmModal');
+        };
+        box.appendChild(row);
+      });
     }
   </script>
 </body>
