@@ -1177,6 +1177,21 @@
       } catch (e) {}
     }
 
+    // חיבור אוטומטי מחדש במקרה של ניתוק רגעי
+    let wasDisconnected = false;
+    socket.on('disconnect', () => {
+      wasDisconnected = true;
+      showToast('החיבור התנתק, מנסה להתחבר מחדש...');
+    });
+
+    socket.on('connect', () => {
+      if (wasDisconnected && myNick) {
+        wasDisconnected = false;
+        socket.emit('join chat', { nick: myNick, emoji: myEmoji });
+        showToast('התחברת מחדש!');
+      }
+    });
+
     socket.on('join success', ({ nick, emoji }) => {
       myNick = nick;
       myEmoji = emoji;
