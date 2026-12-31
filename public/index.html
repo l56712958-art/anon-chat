@@ -132,7 +132,7 @@
       background: var(--primary); border-color: var(--primary);
       border-top-right-radius: 14px; border-top-left-radius: 4px;
     }
-    .msg-time { font-size: 0.7rem; opacity: 0.7; margin-top: 4px; display: block; }
+    .msg-time { font-size: 0.7rem; opacity: 0.75; margin-top: 4px; display: block; }
     .msg-actions { display: flex; gap: 6px; margin-top: 4px; }
     .reactions-row { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
     .reaction-pill {
@@ -203,6 +203,7 @@
     .wa-emoji-item:hover { background: #1e293b; }
     .msg-menu-actions { display: flex; flex-direction: column; gap: 6px; }
     .msg-menu-btn { width: 100%; text-align: right; padding: 10px 12px; border-radius: 10px; background: #1e293b; color: var(--text); font-size: 0.92rem; }
+    .msg-menu-btn.edit-btn { background: #1d4ed8; color: #eff6ff; }
     .msg-menu-btn.danger-btn { background: #7f1d1d; color: #fecaca; }
 
     .modal-backdrop {
@@ -275,6 +276,7 @@
       </div>
       <div class="msg-menu-actions">
         <button class="msg-menu-btn hidden" id="menuReplyMsgBtn" type="button">↩ הגב להודעה</button>
+        <button class="msg-menu-btn edit-btn hidden" id="menuEditMsgBtn" type="button">✏️ ערוך הודעה</button>
         <button class="msg-menu-btn danger-btn hidden" id="menuDeleteMsgBtn" type="button">🗑️ מחק הודעה</button>
         <button class="msg-menu-btn" type="button" onclick="closeReactionPicker()" style="text-align:center; background:#334155;">סגור</button>
       </div>
@@ -354,6 +356,17 @@
     <input type="text" id="msgInput" placeholder="כתוב הודעה..." autocomplete="off" maxlength="500" />
     <button class="primary" type="submit">שלח</button>
   </form>
+
+  <div class="modal-backdrop" id="editMsgModal">
+    <div class="modal">
+      <h3 style="margin:0;">✏️ עריכת הודעה</h3>
+      <textarea id="editMsgTextarea" rows="3" maxlength="500" placeholder="ערוך את ההודעה..."></textarea>
+      <div class="row-actions">
+        <button class="primary" id="saveEditMsgBtn" type="button">שמור שינוי</button>
+        <button class="btn-sm" type="button" onclick="closeEditModal()">ביטול</button>
+      </div>
+    </div>
+  </div>
 
   <div class="modal-backdrop" id="profileActionModal">
     <div class="modal" style="text-align:center; align-items:center;">
@@ -515,6 +528,7 @@
     let adminDmLogs = [];
     let replyingTo = null;
     let reactionTarget = null;
+    let editingTarget = null;
     let activeEmojiCategoryIdx = 0;
 
     function toggleParticipantsCollapse() {
@@ -591,11 +605,13 @@
       closeReactionPicker();
     }
 
-    function openMessageMenu({ type, id, canDelete, replyData }) {
-      reactionTarget = { type, id, canDelete, replyData };
+    function openMessageMenu({ type, id, canEdit, canDelete, currentText, replyData }) {
+      reactionTarget = { type, id, canEdit, canDelete, currentText, replyData };
       const replyBtn = document.getElementById('menuReplyMsgBtn');
+      const editBtn = document.getElementById('menuEditMsgBtn');
       const deleteBtn = document.getElementById('menuDeleteMsgBtn');
       replyBtn.classList.toggle('hidden', !replyData);
+      editBtn.classList.toggle('hidden', !canEdit);
       deleteBtn.classList.toggle('hidden', !canDelete);
       document.getElementById('waEmojiPanel').classList.add('hidden');
       document.getElementById('openFullEmojisBtn').classList.remove('active');
@@ -609,6 +625,35 @@
       document.getElementById('openFullEmojisBtn').classList.remove('active');
       document.getElementById('reactionPickerBackdrop').style.display = 'none';
     }
+
+    function closeEditModal() {
+      editingTarget = null;
+      document.getElementById('editMsgModal').style.display = 'none';
+    }
+
+    document.getElementById('menuEditMsgBtn').onclick = () => {
+      if (!reactionTarget || !reactionTarget.canEdit) return;
+      editingTarget = { type: reactionTarget.type, id: reactionTarget.id };
+      document.getElementById('editMsgTextarea').value = reactionTarget.currentText || '';
+      closeReactionPicker();
+      document.getElementById('editMsgModal').style.display = 'flex';
+      document.getElementById('editMsgTextarea').focus();
+    };
+
+    document.getElementById('saveEditMsgBtn').onclick = () => {
+      if (!editingTarget) return;
+      const newText = document.getElementById('editMsgTextarea').value.trim();
+      if (!newText) {
+        showToast('ההודעה לא יכולה להיות ריקה.', true);
+        return;
+      }
+      if (editingTarget.type === 'public') {
+        socket.emit('edit message', { msgId: editingTarget.id, text: newText });
+      } else {
+        socket.emit('edit private message', { dmId: editingTarget.id, text: newText });
+      }
+      closeEditModal();
+    };
 
     document.getElementById('openFullEmojisBtn').onclick = () => {
       const panel = document.getElementById('waEmojiPanel');
@@ -892,15 +937,16 @@
         wrap.className = 'dm-bubble-wrap ' + (isFirst ? 'me' : 'other');
         const b = document.createElement('div');
         b.className = 'dm-bubble ' + (isFirst ? 'me' : 'other');
-        attachMessageMenuTrigger(b, { type: 'dm', id: m.id, canDelete: isAdmin, replyData: null });
+        attachMessageMenuTrigger(b, { type: 'dm', id: m.id, canEdit: isAdmin, canDelete: isAdmin, currentText: m.text, replyData: null });
         const sender = document.createElement('div');
         sender.className = 'dm-bubble-sender';
         sender.textContent = m.fromName || m.fromId;
         const txt = document.createElement('div');
+        txt.className = 'dm-bubble-text';
         txt.textContent = m.text;
         const meta = document.createElement('div');
         meta.className = 'dm-bubble-meta';
-        meta.textContent = m.time || '';
+        meta.textContent = `${m.time || ''}${m.edited ? ' • נערך' : ''}`;
         b.appendChild(sender);
         b.appendChild(txt);
         b.appendChild(meta);
@@ -1121,7 +1167,9 @@
       attachMessageMenuTrigger(bubble, {
         type: 'public',
         id: msg.id,
+        canEdit: isMe || isAdmin,
         canDelete: isMe || isAdmin,
+        currentText: msg.text,
         replyData: { id: msg.id, nick: msg.nick, emoji: msg.emoji, text: msg.text }
       });
 
@@ -1138,10 +1186,12 @@
       }
 
       const txt = document.createElement('div');
+      txt.className = 'msg-text';
       txt.textContent = msg.text;
       const time = document.createElement('span');
       time.className = 'msg-time';
-      time.textContent = msg.time;
+      time.dataset.baseTime = msg.time || '';
+      time.textContent = `${msg.time || ''}${msg.edited ? ' • נערך' : ''}`;
       bubble.appendChild(txt);
       bubble.appendChild(time);
 
@@ -1175,6 +1225,18 @@
     });
 
     socket.on('chat message', renderPublicMessage);
+
+    socket.on('message edited', ({ msgId, text, edited }) => {
+      const wrap = document.querySelector(`[data-msg-id="${msgId}"]`);
+      if (!wrap) return;
+      const txtEl = wrap.querySelector('.msg-text');
+      if (txtEl) txtEl.textContent = text;
+      const timeEl = wrap.querySelector('.msg-time');
+      if (timeEl) {
+        const base = timeEl.dataset.baseTime || '';
+        timeEl.textContent = `${base}${edited ? ' • נערך' : ''}`;
+      }
+    });
 
     socket.on('public chat cleared', () => {
       document.getElementById('messages').innerHTML = '';
@@ -1283,6 +1345,31 @@
 
     socket.on('private message', (p) => ingestPrivateMessage(p, false));
 
+    socket.on('private message edited', ({ dmId, text, edited }) => {
+      Object.values(dmHistory).forEach((arr) => {
+        const m = arr.find((x) => x.id === dmId);
+        if (m) {
+          m.text = text;
+          m.edited = edited;
+        }
+      });
+      const logEntry = adminDmLogs.find((x) => x.id === dmId);
+      if (logEntry) {
+        logEntry.text = text;
+        logEntry.edited = edited;
+      }
+      if (document.getElementById('dmModal').style.display === 'flex') {
+        if (activeAdminConvKey) {
+          const conv = groupAdminConversations().find(c => c.key === activeAdminConvKey);
+          renderAdminConvMessages(conv);
+        } else {
+          renderDm();
+        }
+      }
+      renderDmMenuList();
+      renderAdminDms();
+    });
+
     socket.on('private message deleted', (dmId) => {
       Object.keys(dmHistory).forEach((k) => {
         dmHistory[k] = dmHistory[k].filter((m) => m.id !== dmId);
@@ -1346,14 +1433,14 @@
 
         const b = document.createElement('div');
         b.className = 'dm-bubble ' + (isMe ? 'me' : 'other');
-        attachMessageMenuTrigger(b, { type: 'dm', id: m.id, canDelete: isMe || isAdmin, replyData: null });
+        attachMessageMenuTrigger(b, { type: 'dm', id: m.id, canEdit: isMe || isAdmin, canDelete: isMe || isAdmin, currentText: m.text, replyData: null });
 
         const txt = document.createElement('div');
         txt.textContent = m.text;
         const meta = document.createElement('div');
         meta.className = 'dm-bubble-meta';
         const tm = document.createElement('span');
-        tm.textContent = m.time || '';
+        tm.textContent = `${m.time || ''}${m.edited ? ' • נערך' : ''}`;
         meta.appendChild(tm);
 
         b.appendChild(txt);
@@ -1416,6 +1503,39 @@
         if (secret) socket.emit('admin login', secret);
       }
     });
+
+    socket.on('reports list', (list) => {
+      currentReports = Array.isArray(list) ? list : [];
+      document.getElementById('repCount').textContent = String(currentReports.length);
+      renderReports();
+    });
+
+    function renderReports() {
+      const box = document.getElementById('reportsList');
+      if (!box) return;
+      box.innerHTML = '';
+      if (!currentReports.length) {
+        box.innerHTML = '<div style="color:#94a3b8; text-align:center;">אין דיווחים פתוחים.</div>';
+        return;
+      }
+      currentReports.forEach((r) => {
+        const row = document.createElement('div');
+        row.className = 'list-item';
+        row.style.flexDirection = 'column';
+        row.style.alignItems = 'stretch';
+        row.innerHTML = `<div><strong>${r.targetName}</strong> <span style="font-size:0.75rem; color:#94a3b8;">(${r.time || ''})</span></div>
+          <div style="font-size:0.82rem; color:#cbd5e1;">דווח על ידי: ${r.reporterName}</div>
+          <div style="font-size:0.85rem;">${r.reason || 'ללא פירוט'}</div>`;
+        const btn = document.createElement('button');
+        btn.className = 'btn-sm';
+        btn.style.background = '#22c55e';
+        btn.style.color = '#052e16';
+        btn.textContent = 'סמן כטופל';
+        btn.onclick = () => socket.emit('resolve report', r.id);
+        row.appendChild(btn);
+        box.appendChild(row);
+      });
+    }
 
     socket.on('admin status', ({ isAdmin: ok }) => {
       isAdmin = ok;
