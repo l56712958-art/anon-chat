@@ -368,8 +368,15 @@ io.on('connection', (socket) => {
     if (!admins.has(socket.id)) return;
     const targetUser = users.get(targetId);
     const targetNick = targetUser ? targetUser.nick : null;
+    const targetSocket = io.sockets.sockets.get(targetId);
+
+    if (targetSocket) {
+      const targetIp = getClientIp(targetSocket);
+      if (targetIp) bannedIps.add(targetIp);
+    }
 
     if (targetNick) {
+      bannedNicks.add(targetNick.toLowerCase());
       knownUsers.delete(targetNick.toLowerCase());
       for (let i = adminDmLogs.length - 1; i >= 0; i--) {
         const m = adminDmLogs[i];
@@ -385,9 +392,8 @@ io.on('connection', (socket) => {
       });
     }
 
-    const targetSocket = io.sockets.sockets.get(targetId);
     if (targetSocket) {
-      targetSocket.emit('kicked', 'הוצאת מהצ׳אט על ידי מנהל.');
+      targetSocket.emit('kicked', 'נחסמת לצמיתות מהצ׳אט על ידי מנהל.');
       targetSocket.disconnect(true);
     }
 
