@@ -3,6 +3,7 @@ const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
 const path = require('path');
+const { Pool } = require('pg');
 
 const app = express();
 const server = http.createServer(app);
@@ -11,7 +12,20 @@ const io = new Server(server);
 const PORT = process.env.PORT || 3000;
 const ADMIN_SECRET = process.env.ADMIN_SECRET || '1234';
 
+// חיבור אופציונלי ל-PostgreSQL דרך DATABASE_URL (אם לא מוגדר, השרת יעבוד בזיכרון בלבד)
+const pool = process.env.DATABASE_URL
+  ? new Pool({
+      connectionString: process.env.DATABASE_URL,
+      ssl: { rejectUnauthorized: false }
+    })
+  : null;
+
 app.use(express.static(path.join(__dirname, 'public')));
+
+// נתיב בדיקת בריאות קל (לניטור/פינג חיצוני)
+app.get('/health', (_req, res) => {
+  res.status(200).json({ ok: true, dbConnected: Boolean(pool) });
+});
 
 const users = new Map();
 const knownUsers = new Map(); // כל המשתמשים שנכנסו לצ'אט (כולל lastSeen)
@@ -19,14 +33,167 @@ const pendingDisconnects = new Map(); // השהיה קצרה לניתוק ברע
 const bannedNicks = new Set(); // כינויים חסומים לצמיתות
 const admins = new Set();
 const reports = [];
-const publicMessages = []; // היסטוריית הקבוצה הכללית
-const adminDmLogs = []; // היסטוריית הודעות פרטיות (גם למנהלים וגם לשחזור)
-const customGroups = new Map(); // קבוצות מרובות משתתפים
+const publicMessages = []; // היסטוריית הקבוצה הכללית (מסונכרנת עם DB אם קיים)
+const adminDmLogs = []; // היסטוריית הודעות פרטיות בזיכרון
+const customGroups = new Map(); // קבוצות מרובות משתתפים בזיכרון
 const ALLOWED_STICKERS = new Set(['lol', 'heart', 'thumbsup', 'fire', 'wow', 'clap']);
 let reportSeq = 1;
 let msgSeq = 1;
-let dmSeq = 1;
 let groupSeq = 1;
+
+/**
+ * אתחול טבלת ההודעות הציבוריות וטעינת עד 300 הודעות אחרונות מהמסד.
+ */
+async function initDbAndLoadMessages() {
+  if (!pool) {
+    console.log('DATABASE_URL not set: running with in-memory publicMessages only.');
+    return;
+  }
+
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS public_messages (
+        id TEXT PRIMARY KEY,
+        nick TEXT NOT NULL,
+        emoji TEXT NOT NULL,
+        room TEXT NOT NULL DEFAULT 'general',
+        text TEXT NOT NULL DEFAULT '',
+        sticker_id TEXT,
+        reply_to JSONB,
+        reactions JSONB NOT NULL DEFAULT '{}'::jsonb,
+        edited BOOLEAN NOT NULL DEFAULT FALSE,
+        time TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+
+    const { rows } = await pool.query(`
+      SELECT id, nick, emoji, room, text, sticker_id, reply_to, reactions, edited, time
+      FROM public_messages
+      ORDER BY created_at DESC
+      LIMIT 300
+    `);
+
+    publicMessages.length = 0;
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const r = rows[i];
+      publicMessages.push({
+        id: r.id,
+        senderId: null,
+        nick: r.nick,
+        emoji: r.emoji,
+        room: r.room || 'general',
+        text: r.text || '',
+        stickerId: r.sticker_id || null,
+        replyTo: r.reply_to || null,
+        reactions: r.reactions && typeof r.reactions === 'object' ? r.reactions : {},
+        edited: Boolean(r.edited),
+        time: r.time
+      });
+    }
+
+    // עדכון מונה msgSeq כך שלא יווצרו כפילויות ID אחרי הפעלה מחדש
+    let maxNum = 0;
+    for (const m of publicMessages) {
+      const match = /^msg-(\d+)$/.exec(String(m.id || ''));
+      if (match) {
+        const num = Number(match[1]);
+        if (num > maxNum) maxNum = num;
+      }
+    }
+    msgSeq = Math.max(msgSeq, maxNum + 1);
+
+    console.log(`Loaded ${publicMessages.length} public messages from PostgreSQL.`);
+  } catch (err) {
+    console.error('Failed to initialize PostgreSQL:', err.message);
+  }
+}
+
+/**
+ * שמירת הודעה ציבורית חדשה ל-PostgreSQL.
+ */
+async function savePublicMessageToDb(msg) {
+  if (!pool) return;
+  try {
+    await pool.query(
+      `
+      INSERT INTO public_messages (
+        id, nick, emoji, room, text, sticker_id, reply_to, reactions, edited, time
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9, $10)
+      ON CONFLICT (id) DO NOTHING
+      `,
+      [
+        msg.id,
+        msg.nick,
+        msg.emoji,
+        msg.room || 'general',
+        msg.text || '',
+        msg.stickerId || null,
+        msg.replyTo ? JSON.stringify(msg.replyTo) : null,
+        JSON.stringify(msg.reactions || {}),
+        Boolean(msg.edited),
+        msg.time
+      ]
+    );
+  } catch (err) {
+    console.error('Failed to save public message to DB:', err.message);
+  }
+}
+
+/**
+ * עדכון תגובות (reactions) להודעה ב-PostgreSQL.
+ */
+async function updateReactionsInDb(msgId, reactions) {
+  if (!pool) return;
+  try {
+    await pool.query(
+      `UPDATE public_messages SET reactions = $1::jsonb WHERE id = $2`,
+      [JSON.stringify(reactions || {}), msgId]
+    );
+  } catch (err) {
+    console.error('Failed to update reactions in DB:', err.message);
+  }
+}
+
+/**
+ * עדכון טקסט ערוך להודעה ב-PostgreSQL.
+ */
+async function updateMessageTextInDb(msgId, text) {
+  if (!pool) return;
+  try {
+    await pool.query(
+      `UPDATE public_messages SET text = $1, edited = TRUE WHERE id = $2`,
+      [text, msgId]
+    );
+  } catch (err) {
+    console.error('Failed to update message text in DB:', err.message);
+  }
+}
+
+/**
+ * מחיקת הודעה ציבורית מ-PostgreSQL.
+ */
+async function deleteMessageFromDb(msgId) {
+  if (!pool) return;
+  try {
+    await pool.query(`DELETE FROM public_messages WHERE id = $1`, [msgId]);
+  } catch (err) {
+    console.error('Failed to delete message from DB:', err.message);
+  }
+}
+
+/**
+ * ניקוי כל ההודעות הציבוריות מ-PostgreSQL.
+ */
+async function clearPublicMessagesInDb() {
+  if (!pool) return;
+  try {
+    await pool.query(`DELETE FROM public_messages`);
+  } catch (err) {
+    console.error('Failed to clear public messages in DB:', err.message);
+  }
+}
 
 function getDirectory() {
   const allEntries = [];
@@ -195,20 +362,25 @@ io.on('connection', (socket) => {
     socket.emit('left chat');
   });
 
-  socket.on('chat message', ({ room, text, replyTo, stickerId }) => {
+  socket.on('chat message', async ({ room, text, replyTo, stickerId }) => {
     const user = users.get(socket.id);
     if (!user) return;
     const cleanStickerId = stickerId && ALLOWED_STICKERS.has(stickerId) ? stickerId : null;
     const cleanText = (text || '').trim().slice(0, 500);
     if (!cleanText && !cleanStickerId) return;
-    const cleanReply = replyTo && typeof replyTo === 'object' ? {
-      id: String(replyTo.id || '').slice(0, 40),
-      nick: String(replyTo.nick || '').slice(0, 20),
-      emoji: String(replyTo.emoji || '').slice(0, 8),
-      text: String(replyTo.text || '').slice(0, 120)
-    } : null;
+
+    const cleanReply =
+      replyTo && typeof replyTo === 'object'
+        ? {
+            id: String(replyTo.id || '').slice(0, 40),
+            nick: String(replyTo.nick || '').slice(0, 20),
+            emoji: String(replyTo.emoji || '').slice(0, 8),
+            text: String(replyTo.text || '').slice(0, 120)
+          }
+        : null;
+
     const msg = {
-      id: 'msg-' + (msgSeq++),
+      id: 'msg-' + msgSeq++ + '-' + Date.now().toString(36),
       senderId: socket.id,
       nick: user.nick,
       emoji: user.emoji,
@@ -220,13 +392,16 @@ io.on('connection', (socket) => {
       edited: false,
       time: getIsraelTime()
     };
+
     publicMessages.push(msg);
     if (publicMessages.length > 300) publicMessages.shift();
+
+    await savePublicMessageToDb(msg);
     io.to(msg.room).emit('chat message', msg);
   });
 
   // תגובה באימוג'י להודעה ציבורית
-  socket.on('toggle reaction', ({ msgId, emoji }) => {
+  socket.on('toggle reaction', async ({ msgId, emoji }) => {
     const user = users.get(socket.id);
     if (!user || !msgId || !emoji) return;
     const msg = publicMessages.find((m) => m.id === msgId);
@@ -242,6 +417,7 @@ io.on('connection', (socket) => {
       msg.reactions[user.nick] = emoji;
     }
 
+    await updateReactionsInDb(msg.id, msg.reactions);
     io.to(msg.room || 'general').emit('reaction updated', {
       msgId: msg.id,
       reactions: msg.reactions
@@ -249,7 +425,7 @@ io.on('connection', (socket) => {
   });
 
   // עריכת הודעה ציבורית
-  socket.on('edit message', ({ msgId, text }) => {
+  socket.on('edit message', async ({ msgId, text }) => {
     const user = users.get(socket.id);
     if (!user || !msgId || !text || !text.trim()) return;
     const msg = publicMessages.find((m) => m.id === msgId);
@@ -258,6 +434,8 @@ io.on('connection', (socket) => {
 
     msg.text = text.trim().slice(0, 500);
     msg.edited = true;
+
+    await updateMessageTextInDb(msg.id, msg.text);
     io.to(msg.room || 'general').emit('message edited', {
       msgId: msg.id,
       text: msg.text,
@@ -266,7 +444,7 @@ io.on('connection', (socket) => {
   });
 
   // מחיקת הודעה ציבורית
-  socket.on('delete message', (msgId) => {
+  socket.on('delete message', async (msgId) => {
     const user = users.get(socket.id);
     if (!user || !msgId) return;
     const idx = publicMessages.findIndex((m) => m.id === msgId);
@@ -275,6 +453,7 @@ io.on('connection', (socket) => {
     if (msg.nick !== user.nick && !admins.has(socket.id)) return;
 
     publicMessages.splice(idx, 1);
+    await deleteMessageFromDb(msgId);
     io.to(msg.room || 'general').emit('message deleted', msgId);
   });
 
@@ -312,7 +491,7 @@ io.on('connection', (socket) => {
     socket.to('general').emit('user typing public', {
       nick: user.nick,
       emoji: user.emoji,
-      isTyping: !!isTyping
+      isTyping: Boolean(isTyping)
     });
   });
 
@@ -323,7 +502,7 @@ io.on('connection', (socket) => {
     io.to(targetId).emit('user typing private', {
       fromNick: user.nick,
       fromEmoji: user.emoji,
-      isTyping: !!isTyping
+      isTyping: Boolean(isTyping)
     });
   });
 
@@ -335,7 +514,7 @@ io.on('connection', (socket) => {
     if (!cleanName || !Array.isArray(memberNicks)) return;
     const membersSet = new Set([user.nick, ...memberNicks.filter(Boolean)]);
     const group = {
-      id: 'grp-' + (groupSeq++),
+      id: 'grp-' + groupSeq++,
       name: cleanName,
       creator: user.nick,
       members: Array.from(membersSet),
@@ -356,7 +535,7 @@ io.on('connection', (socket) => {
     const cleanText = (text || '').trim().slice(0, 500);
     if (!cleanText) return;
     const msg = {
-      id: 'gmsg-' + (msgSeq++),
+      id: 'gmsg-' + msgSeq++,
       groupId,
       nick: user.nick,
       emoji: user.emoji,
@@ -372,14 +551,26 @@ io.on('connection', (socket) => {
     }
   });
 
+  socket.on('admin login', (secret) => {
+    if (secret === ADMIN_SECRET) {
+      admins.add(socket.id);
+      socket.emit('admin status', { isAdmin: true });
+      socket.emit('reports list', reports);
+      socket.emit('admin dm history', adminDmLogs);
+    } else {
+      socket.emit('admin status', { isAdmin: false, error: 'סיסמת מנהל שגויה.' });
+    }
+  });
+
   socket.on('admin logout', () => {
     admins.delete(socket.id);
     socket.emit('admin status', { isAdmin: false });
   });
 
-  socket.on('admin clear public chat', () => {
+  socket.on('admin clear public chat', async () => {
     if (!admins.has(socket.id)) return;
     publicMessages.length = 0;
+    await clearPublicMessagesInDb();
     io.emit('public chat cleared');
   });
 
@@ -469,8 +660,7 @@ io.on('connection', (socket) => {
     const user = users.get(socket.id);
     if (user) {
       const nickLower = user.nick.toLowerCase();
-      const wasAdmin = admins.has(socket.id);
-      const snapshot = { nick: user.nick, emoji: user.emoji, wasAdmin };
+      const snapshot = { nick: user.nick, emoji: user.emoji };
 
       knownUsers.set(nickLower, {
         nick: user.nick,
@@ -504,6 +694,8 @@ io.on('connection', (socket) => {
   });
 });
 
-server.listen(PORT, () => {
-  console.log('Server running on port ' + PORT);
+initDbAndLoadMessages().finally(() => {
+  server.listen(PORT, () => {
+    console.log('Server running on port ' + PORT);
+  });
 });
