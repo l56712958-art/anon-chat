@@ -1041,7 +1041,13 @@
     }
 
     function joinChatWithProfile(nick, emoji) {
-      const cleanNick = (nick || 'אנונימי').trim().slice(0, 20);
+      const cleanNick = (nick || '').trim().slice(0, 20);
+      if (!cleanNick) {
+        document.getElementById('loginScreen').style.display = 'flex';
+        nickInputEl.focus();
+        showToast('יש להזין כינוי לפני הכניסה לצ׳אט.', true);
+        return;
+      }
       const cleanEmoji = blockedEmojis.has(emoji) ? emojis[0] : (emoji || emojis[0]);
       myNick = cleanNick;
       saveProfile(cleanNick, cleanEmoji);
@@ -1060,6 +1066,30 @@
 
     document.getElementById('joinBtn').onclick = () => {
       joinChatWithProfile(nickInputEl.value, selectedEmoji);
+    };
+
+    nickInputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        joinChatWithProfile(nickInputEl.value, selectedEmoji);
+      }
+    });
+
+    document.getElementById('saveRenameBtn').onclick = () => {
+      const inp = document.getElementById('renameInput');
+      const cleanNick = (inp.value || '').trim().slice(0, 20);
+      if (!cleanNick) {
+        inp.focus();
+        showToast('יש להזין כינוי חדש.', true);
+        return;
+      }
+      const cleanEmoji = blockedEmojis.has(selectedEmoji) ? emojis[0] : selectedEmoji;
+      myNick = cleanNick;
+      saveProfile(cleanNick, cleanEmoji);
+      nickInputEl.value = cleanNick;
+      socket.emit('update profile', { nick: cleanNick, emoji: cleanEmoji });
+      closeModals();
+      showToast('הכינוי עודכן.');
     };
 
     document.getElementById('chatForm').onsubmit = (e) => {
