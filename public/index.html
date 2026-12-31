@@ -75,6 +75,9 @@
       width: 100%; text-align: right; padding: 11px 14px; border-radius: 10px;
       background: #0f172a; color: var(--text); font-size: 0.95rem;
     }
+    .menu-item.admin-danger {
+      background: #450a0a; border: 1px solid #991b1b; color: #fecaca;
+    }
     .menu-section-title {
       font-size: 0.8rem; color: var(--muted); margin-top: 6px; padding-right: 4px;
     }
@@ -335,6 +338,8 @@
       <button class="menu-item" type="button" onclick="toggleAdminFromMenu()">🔐 מצב מנהל (קוד)</button>
       <button class="menu-item hidden" id="menuReportsBtn" type="button" onclick="openReportsFromMenu()">📋 דיווחים למנהל</button>
       <button class="menu-item hidden" id="menuAdminDmsBtn" type="button" onclick="openAdminDmsFromMenu()">🕵️ צ'אטים פרטיים (מנהל)</button>
+      <button class="menu-item admin-danger hidden" id="menuClearPublicBtn" type="button" onclick="adminClearPublicChat()">🗑️ מחק כל ההודעות בצ'אט הקבוצתי</button>
+      <button class="menu-item admin-danger hidden" id="menuClearAllDmsBtn" type="button" onclick="adminClearAllPrivateChats()">🗑️ מחק את כל הצ'אטים הפרטיים</button>
 
       <div class="menu-section-title">👥 משתתפים בצ'אט (<span id="menuUsersCount">0</span>)</div>
       <div class="participants-menu-list" id="menuParticipantsList">
@@ -407,6 +412,7 @@
       <div id="dmSpyNotice" class="hidden" style="font-size:0.78rem; color:#fcd34d; background:#451a03; padding:6px 10px; border-radius:8px; text-align:center;">
         🕵️ צפייה סמויה במצב מנהל (קריאה בלבד)
       </div>
+      <button class="danger hidden" id="dmAdminDeleteConvBtn" type="button" style="padding:7px 12px; font-size:0.84rem;">🗑️ מחק שיחה פרטית זו (מנהל)</button>
       <div id="dmMessages" style="height:260px; overflow-y:auto; background:#0f172a; border-radius:10px; padding:10px; display:flex; flex-direction:column; gap:8px;"></div>
       <div id="dmInputRow" style="display:flex; gap:6px;">
         <input type="text" id="dmInput" placeholder="הודעה פרטית..." style="margin:0;" />
@@ -436,6 +442,7 @@
     <div class="modal" style="max-width:440px;">
       <h3 style="margin:0;">🕵️ צ'אטים פרטיים (מנהל סמוי)</h3>
       <div style="font-size:0.8rem; color:var(--muted);">לחץ על שיחה כדי להיכנס אליה באותה תצוגה</div>
+      <button class="danger" id="modalClearAllDmsBtn" type="button" onclick="adminClearAllPrivateChats()" style="padding:8px 12px; font-size:0.85rem;">🗑️ מחק את כל הצ'אטים הפרטיים</button>
       <div id="adminDmList" style="display:flex; flex-direction:column; gap:8px; max-height:55vh; overflow-y:auto;"></div>
       <button class="btn-sm" type="button" onclick="closeModals()">סגור</button>
     </div>
@@ -534,6 +541,34 @@
     let replyingTo = null;
     let reactionTarget = null;
     let activeEmojiCategoryIdx = 0;
+
+    function adminClearPublicChat() {
+      if (!isAdmin) return;
+      if (!confirm('למחוק את כל ההודעות בצ׳אט הקבוצתי?')) return;
+      closeSideMenu();
+      socket.emit('admin clear public chat');
+    }
+
+    function adminClearAllPrivateChats() {
+      if (!isAdmin) return;
+      if (!confirm('למחוק את כל הצ׳אטים הפרטיים?')) return;
+      closeSideMenu();
+      socket.emit('admin clear private chats', null);
+    }
+
+    document.getElementById('dmAdminDeleteConvBtn').onclick = () => {
+      if (!isAdmin) return;
+      if (!confirm('למחוק את השיחה הפרטית הזו?')) return;
+      if (activeAdminConvKey) {
+        const conv = groupAdminConversations().find(c => c.key === activeAdminConvKey);
+        if (conv) {
+          socket.emit('admin clear private chats', { userA: conv.userANick, userB: conv.userBNick });
+        }
+      } else if (activeDmPeerNick && myNick) {
+        socket.emit('admin clear private chats', { userA: myNick, userB: activeDmPeerNick });
+      }
+      closeModals();
+    };
 
     function renderWaEmojiPicker() {
       const catsEl = document.getElementById('waEmojiCats');
@@ -850,6 +885,7 @@
       renderDmMenuList();
       document.getElementById('dmTitle').textContent = `שיחה עם ${dmPeers[user.nick].emoji} ${dmPeers[user.nick].nick}`;
       document.getElementById('dmSpyNotice').classList.add('hidden');
+      document.getElementById('dmAdminDeleteConvBtn').classList.toggle('hidden', !isAdmin);
       document.getElementById('dmInputRow').classList.remove('hidden');
       closeModals();
       renderDm();
@@ -864,6 +900,7 @@
       activeAdminConvKey = convKey;
       document.getElementById('dmTitle').textContent = `${conv.userAName} ↔ ${conv.userBName}`;
       document.getElementById('dmSpyNotice').classList.remove('hidden');
+      document.getElementById('dmAdminDeleteConvBtn').classList.remove('hidden');
       document.getElementById('dmInputRow').classList.add('hidden');
       closeModals();
       renderAdminConvMessages(conv);
@@ -1159,6 +1196,11 @@
 
     socket.on('chat message', renderPublicMessage);
 
+    socket.on('public chat cleared', () => {
+      document.getElementById('messages').innerHTML = '';
+      showToast('כל ההודעות בצ׳אט הקבוצתי נמחקו על ידי מנהל.');
+    });
+
     socket.on('reaction updated', ({ msgId, reactions }) => {
       const row = document.querySelector(`.reactions-row[data-react-for="${msgId}"]`);
       if (row) renderReactionsRow(row, reactions, 'public', msgId);
@@ -1275,6 +1317,34 @@
         }
       }
       renderDmMenuList();
+      renderAdminDms();
+    });
+
+    socket.on('private conversation cleared', ({ userA, userB }) => {
+      const matchPair = (a, b) => (a === userA && b === userB) || (a === userB && b === userA);
+      adminDmLogs = adminDmLogs.filter((m) => !matchPair(m.fromNick || m.fromName, m.toNick || m.toName));
+      if (userA === myNick && dmHistory[userB]) {
+        delete dmHistory[userB];
+        delete dmPeers[userB];
+      }
+      if (userB === myNick && dmHistory[userA]) {
+        delete dmHistory[userA];
+        delete dmPeers[userA];
+      }
+      renderDmMenuList();
+      renderAdminDms();
+      showToast('השיחה הפרטית נמחקה על ידי מנהל.');
+    });
+
+    socket.on('all private chats cleared', () => {
+      dmHistory = {};
+      dmPeers = {};
+      dmUnread = {};
+      adminDmLogs = [];
+      activeAdminConvKey = null;
+      renderDmMenuList();
+      renderAdminDms();
+      showToast('כל הצ׳אטים הפרטיים נמחקו על ידי מנהל.');
     });
 
     socket.on('private reaction updated', ({ dmId, reactions }) => {
@@ -1377,6 +1447,8 @@
       document.getElementById('adminReportsBtn').classList.toggle('hidden', !isAdmin);
       document.getElementById('menuReportsBtn').classList.toggle('hidden', !isAdmin);
       document.getElementById('menuAdminDmsBtn').classList.toggle('hidden', !isAdmin);
+      document.getElementById('menuClearPublicBtn').classList.toggle('hidden', !isAdmin);
+      document.getElementById('menuClearAllDmsBtn').classList.toggle('hidden', !isAdmin);
       if (isAdmin) {
         showToast('מצב מנהל סמוי הופעל.');
       } else {
