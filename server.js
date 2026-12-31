@@ -47,13 +47,39 @@ function getIsraelTime() {
   });
 }
 
+function isNickTaken(nick, excludeSocketId = null) {
+  const target = (nick || '').trim().toLowerCase();
+  if (!target) return false;
+  for (const [socketId, u] of users.entries()) {
+    if (excludeSocketId && socketId === excludeSocketId) continue;
+    if ((u.nick || '').trim().toLowerCase() === target) {
+      return true;
+    }
+  }
+  return false;
+}
+
 io.on('connection', (socket) => {
   socket.on('join chat', ({ nick, emoji }) => {
-    const cleanNick = (nick || 'אנונימי').trim().slice(0, 20);
+    const cleanNick = (nick || '').trim().slice(0, 20);
+    if (!cleanNick) {
+      socket.emit('join error', 'יש להזין כינוי לפני הכניסה לצ׳אט.');
+      return;
+    }
+    if (users.has(socket.id)) {
+      socket.emit('join error', 'אתה כבר מחובר לצ׳אט.');
+      return;
+    }
+    if (isNickTaken(cleanNick, socket.id)) {
+      socket.emit('join error', 'הכינוי "' + cleanNick + '" כבר תפוס. בחר כינוי אחר.');
+      return;
+    }
+
     const cleanEmoji = emoji || '😀';
     users.set(socket.id, { nick: cleanNick, emoji: cleanEmoji, room: 'general', online: true });
     socket.join('general');
 
+    socket.emit('join success', { nick: cleanNick, emoji: cleanEmoji });
     socket.emit('chat history', publicMessages);
 
     const myDms = adminDmLogs.filter(
@@ -67,9 +93,18 @@ io.on('connection', (socket) => {
   socket.on('update profile', ({ nick, emoji }) => {
     const existing = users.get(socket.id);
     if (!existing) return;
-    const cleanNick = (nick || 'אנונימי').trim().slice(0, 20);
+    const cleanNick = (nick || '').trim().slice(0, 20);
+    if (!cleanNick) {
+      socket.emit('profile error', 'יש להזין כינוי תקין.');
+      return;
+    }
+    if (isNickTaken(cleanNick, socket.id)) {
+      socket.emit('profile error', 'הכינוי "' + cleanNick + '" כבר תפוס על ידי משתמש אחר.');
+      return;
+    }
     const cleanEmoji = emoji || existing.emoji || '😀';
     users.set(socket.id, { ...existing, nick: cleanNick, emoji: cleanEmoji });
+    socket.emit('profile updated', { nick: cleanNick, emoji: cleanEmoji });
     broadcastStats();
   });
 
