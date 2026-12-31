@@ -35,43 +35,103 @@
       display: flex;
       flex-direction: column;
       overflow: hidden;
+      transition: background 0.2s, color 0.2s;
     }
 
-    .hidden {
-      display: none !important;
+    /* מצב בהיר */
+    body.light-theme {
+      --bg: #f1f5f9;
+      --panel: #ffffff;
+      --card: #e2e8f0;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
     }
 
-    /* מסך כניסה */
-    #loginScreen {
+    body.light-theme .msg-row.mine .msg-bubble {
+      color: #fff;
+    }
+
+    /* חיווי הקלדה */
+    .typing-indicator {
+      font-size: 12px;
+      color: var(--muted);
+      padding: 4px 14px;
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      min-height: 22px;
+    }
+
+    /* כפתור גלילה למטה כמו בוואטסאפ */
+    #scrollBottomBtn {
       position: fixed;
-      inset: 0;
-      background: var(--bg);
+      bottom: 78px;
+      left: 16px;
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+      font-size: 20px;
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 20px;
-      z-index: 100;
+      cursor: pointer;
+      z-index: 30;
     }
 
-    .login-card {
-      width: 100%;
-      max-width: 400px;
-      background: var(--panel);
+    /* בחירת צבע התראה */
+    .toast-color-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 4px;
+    }
+
+    .color-dot {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      cursor: pointer;
+    }
+
+    .color-dot.active {
+      border-color: #fff;
+      transform: scale(1.1);
+    }
+
+    .theme-toggle-btn {
+      font-size: 12px;
+      padding: 8px 12px;
+      background: var(--card);
+      color: var(--text);
       border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 24px;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
-      text-align: center;
+      border-radius: 10px;
+      cursor: pointer;
+      align-self: flex-start;
     }
 
-    .login-card h1 {
-      margin: 0 0 8px;
-      font-size: 24px;
+    .group-members-checklist {
+      max-height: 180px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 4px;
     }
 
-    .login-card p {
-      margin: 0 0 18px;
-      color: var(--muted);
+    .group-member-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      background: var(--card);
+      border-radius: 10px;
+      cursor: pointer;
       font-size: 14px;
     }
 
@@ -681,11 +741,27 @@
     </div>
 
     <button class="menu-item" type="button" id="openRenameBtn">✏️ שינוי כינוי</button>
+    <button class="menu-item" type="button" id="openCreateGroupBtn">➕ פתיחת קבוצה חדשה</button>
     <button class="menu-item" type="button" id="openReportMenuBtn">🚩 דיווח על משתמש</button>
     <button class="menu-item" type="button" id="adminModeBtn">🔐 מצב מנהל (קוד)</button>
     <button class="menu-item hidden" type="button" id="adminReportsMenuBtn">📋 דיווחים למנהל (<span id="menuReportsCount">0</span>)</button>
     <button class="menu-item hidden" type="button" id="adminDmsMenuBtn">🕵️ צ'אטים פרטיים (מנהל)</button>
     <button class="menu-item danger hidden" type="button" id="adminClearPublicBtn">🗑️ מחק כל ההודעות בצ'אט הקבוצתי</button>
+
+    <div class="menu-section-title">🎨 צבע התראות</div>
+    <div class="toast-color-row" id="toastColorPicker">
+      <div class="color-dot" data-color="#1e293b" style="background:#1e293b;" title="כהה"></div>
+      <div class="color-dot" data-color="#2563eb" style="background:#2563eb;" title="כחול"></div>
+      <div class="color-dot" data-color="#16a34a" style="background:#16a34a;" title="ירוק"></div>
+      <div class="color-dot" data-color="#9333ea" style="background:#9333ea;" title="סגול"></div>
+      <div class="color-dot" data-color="#e11d48" style="background:#e11d48;" title="אדום"></div>
+      <div class="color-dot" data-color="#d97706" style="background:#d97706;" title="כתום"></div>
+    </div>
+
+    <div class="menu-section-title">👥 קבוצות מותאמות</div>
+    <div class="participants-menu-list" id="menuGroupsList">
+      <div class="participant-row" style="color:var(--muted); cursor:default;">אין קבוצות פתוחות</div>
+    </div>
 
     <div class="menu-section-title">💬 שיחות פרטיות</div>
     <div class="participants-menu-list" id="menuPrivateChatsList">
@@ -693,10 +769,17 @@
     </div>
 
     <button class="menu-item leave" type="button" id="leaveChatBtn">🚪 עזיבת הצ'אט</button>
+    <button class="theme-toggle-btn" type="button" id="themeToggleBtn">☀️ מצב בהיר</button>
   </aside>
 
   <!-- אזור ההודעות -->
   <main id="messages"></main>
+
+  <!-- כפתור גלילה למטה כמו בוואטסאפ -->
+  <button id="scrollBottomBtn" class="hidden" type="button" title="חזור למטה">↓</button>
+
+  <!-- חיווי מקליד בקבוצה הראשית -->
+  <div id="publicTypingIndicator" class="typing-indicator hidden"></div>
 
   <!-- פס תגובה -->
   <div id="replyBar" class="hidden">
@@ -724,6 +807,11 @@
         <button class="react-btn" onclick="sendReactionFromModal('😮')">😮</button>
         <button class="react-btn" onclick="sendReactionFromModal('😢')">😢</button>
         <button class="react-btn" onclick="sendReactionFromModal('🙏')">🙏</button>
+        <button class="react-btn" type="button" onclick="toggleFullReactionPicker()" title="עוד אימוג'ים">➕</button>
+      </div>
+      <div class="emoji-picker hidden" id="msgReactionPicker">
+        <div class="emoji-tabs" id="msgReactionTabs"></div>
+        <div class="emoji-grid" id="msgReactionGrid"></div>
       </div>
       <button class="menu-item" id="msgReplyActionBtn">↩️ השב להודעה</button>
       <button class="menu-item hidden" id="msgEditActionBtn">✏️ ערוך הודעה</button>
@@ -795,11 +883,44 @@
       </h3>
       <div class="admin-spy-banner hidden" id="adminSpyBanner">🕵️ צפייה סמויה במצב מנהל (קריאה בלבד)</div>
       <div class="pm-messages" id="pmMessages"></div>
+      <div id="pmTypingIndicator" class="typing-indicator hidden" style="border:none;background:transparent;padding:0 4px;"></div>
       <form id="pmForm" style="display:flex;gap:8px;">
         <input id="pmInput" class="input-field" style="margin:0;flex:1;" type="text" placeholder="הודעה פרטית..." autocomplete="off" />
         <button class="btn" type="submit">שלח</button>
       </form>
       <button class="btn btn-danger" id="deleteCurrentPmBtn">🗑️ מחק שיחה פרטית זו</button>
+    </div>
+  </div>
+
+  <!-- מודאל יצירת קבוצה -->
+  <div id="createGroupModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('createGroupModal')">
+    <div class="modal-card">
+      <h3 class="modal-title">
+        <span>➕ פתיחת קבוצה חדשה</span>
+        <button class="menu-btn" onclick="closeModal('createGroupModal')">✕</button>
+      </h3>
+      <input id="newGroupNameInput" class="input-field" type="text" maxlength="30" placeholder="שם הקבוצה..." />
+      <div style="font-size:13px;color:var(--muted);">בחר משתתפים לקבוצה:</div>
+      <div class="group-members-checklist" id="groupMembersChecklist"></div>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" onclick="closeModal('createGroupModal')">ביטול</button>
+        <button class="btn" id="confirmCreateGroupBtn">צור קבוצה</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- מודאל קבוצה מותאמת -->
+  <div id="groupChatModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('groupChatModal')">
+    <div class="modal-card">
+      <h3 class="modal-title">
+        <span id="groupChatTitle">קבוצה</span>
+        <button class="menu-btn" onclick="closeModal('groupChatModal')">✕</button>
+      </h3>
+      <div class="pm-messages" id="groupMessages"></div>
+      <form id="groupChatForm" style="display:flex;gap:8px;">
+        <input id="groupMsgInput" class="input-field" style="margin:0;flex:1;" type="text" placeholder="הודעה לקבוצה..." autocomplete="off" />
+        <button class="btn" type="submit">שלח</button>
+      </form>
     </div>
   </div>
 
@@ -854,10 +975,47 @@
     let currentPmPeer = null; // { socketId, nick, emoji }
     let currentAdminSpyPair = null; // { userA, userB }
     let isParticipantsOpen = true;
+    let customGroups = [];
+    let currentGroup = null;
+    let toastColor = localStorage.getItem('anonChatToastColor') || '#1e293b';
+    let isLightTheme = localStorage.getItem('anonChatTheme') === 'light';
+    const publicTypingUsers = new Map();
+    let publicTypingTimer = null;
+    let pmTypingTimer = null;
+
+    if (isLightTheme) {
+      document.body.classList.add('light-theme');
+      document.getElementById('themeToggleBtn').textContent = '🌙 מצב חשוך';
+    }
+
+    document.getElementById('themeToggleBtn').onclick = () => {
+      isLightTheme = !isLightTheme;
+      document.body.classList.toggle('light-theme', isLightTheme);
+      document.getElementById('themeToggleBtn').textContent = isLightTheme ? '🌙 מצב חשוך' : '☀️ מצב בהיר';
+      localStorage.setItem('anonChatTheme', isLightTheme ? 'light' : 'dark');
+    };
+
+    // בחירת צבע התראות
+    function initToastColorPicker() {
+      const dots = document.querySelectorAll('#toastColorPicker .color-dot');
+      dots.forEach((dot) => {
+        if (dot.dataset.color === toastColor) dot.classList.add('active');
+        dot.onclick = () => {
+          toastColor = dot.dataset.color;
+          localStorage.setItem('anonChatToastColor', toastColor);
+          dots.forEach((d) => d.classList.remove('active'));
+          dot.classList.add('active');
+          showToast('צבע ההתראות עודכן!');
+        };
+      });
+    }
+    initToastColorPicker();
 
     function showToast(text) {
       const t = document.getElementById('toast');
       t.textContent = text;
+      t.style.background = toastColor;
+      t.style.color = '#ffffff';
       t.classList.remove('hidden');
       clearTimeout(t._timer);
       t._timer = setTimeout(() => t.classList.add('hidden'), 3000);
@@ -941,11 +1099,18 @@
       renameEmoji = em;
     });
 
-    // כניסה לצ'אט
+    buildEmojiPicker('msgReactionTabs', 'msgReactionGrid', (em) => {
+      sendReactionFromModal(em);
+    });
+
+    function toggleFullReactionPicker() {
+      document.getElementById('msgReactionPicker').classList.toggle('hidden');
+    }
+
     function joinChatWithProfile() {
       const nickVal = document.getElementById('nickInput').value.trim();
       if (!nickVal) {
-        showToast('חובה להזין כינוי לפני הכניסה לצ\'אט');
+        showToast('יש להזין כינוי לפני הכניסה');
         return;
       }
       socket.emit('join chat', { nick: nickVal, emoji: myEmoji });
@@ -1113,16 +1278,19 @@
       const wrap = document.createElement('div');
       wrap.className = 'msg-reactions';
       if (!reactions) return wrap;
-      const counts = {};
-      Object.values(reactions).forEach((em) => {
-        counts[em] = (counts[em] || 0) + 1;
+      const groups = {};
+      Object.entries(reactions).forEach(([userNick, em]) => {
+        if (!groups[em]) groups[em] = [];
+        groups[em].push(userNick);
       });
-      Object.entries(counts).forEach(([em, count]) => {
+      Object.entries(groups).forEach(([em, usersList]) => {
         const pill = document.createElement('span');
         pill.className = 'reaction-pill';
-        pill.textContent = em + (count > 1 ? ' ' + count : '');
+        pill.textContent = em + (usersList.length > 1 ? ' ' + usersList.length : '');
+        pill.title = 'מאת: ' + usersList.join(', ');
         pill.onclick = (e) => {
           e.stopPropagation();
+          showToast(em + ' מאת: ' + usersList.join(', '));
           if (isPrivate) {
             socket.emit('toggle private reaction', { dmId: id, emoji: em });
           } else {
@@ -1134,8 +1302,26 @@
       return wrap;
     }
 
+    const messagesContainer = document.getElementById('messages');
+    const scrollBottomBtn = document.getElementById('scrollBottomBtn');
+
+    function isNearBottom(el) {
+      return el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+    }
+
+    messagesContainer.addEventListener('scroll', () => {
+      scrollBottomBtn.classList.toggle('hidden', isNearBottom(messagesContainer));
+    });
+
+    scrollBottomBtn.onclick = () => {
+      messagesContainer.scrollTop = messagesContainer.scrollHeight;
+      scrollBottomBtn.classList.add('hidden');
+    };
+
     function renderPublicMessages() {
       const container = document.getElementById('messages');
+      const shouldStick = isNearBottom(container) || container.children.length === 0;
+      const prevScrollTop = container.scrollTop;
       container.innerHTML = '';
       publicMessages.forEach((m) => {
         const isMine = m.nick === myNick;
@@ -1172,8 +1358,34 @@
         row.appendChild(buildReactionsEl(m.reactions, false, m.id));
         container.appendChild(row);
       });
-      container.scrollTop = container.scrollHeight;
+      if (shouldStick) {
+        container.scrollTop = container.scrollHeight;
+      } else {
+        container.scrollTop = prevScrollTop;
+      }
     }
+
+    document.getElementById('msgInput').addEventListener('input', () => {
+      socket.emit('typing public', true);
+      clearTimeout(publicTypingTimer);
+      publicTypingTimer = setTimeout(() => socket.emit('typing public', false), 1800);
+    });
+
+    socket.on('user typing public', ({ nick, emoji, isTyping }) => {
+      if (isTyping) {
+        publicTypingUsers.set(nick, emoji || '😀');
+      } else {
+        publicTypingUsers.delete(nick);
+      }
+      const el = document.getElementById('publicTypingIndicator');
+      if (publicTypingUsers.size === 0) {
+        el.classList.add('hidden');
+      } else {
+        const names = Array.from(publicTypingUsers.entries()).map(([n, e]) => e + ' ' + n).join(', ');
+        el.textContent = names + ' מקליד/ה...';
+        el.classList.remove('hidden');
+      }
+    });
 
     document.getElementById('chatForm').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -1181,6 +1393,7 @@
       const text = input.value.trim();
       if (!text) return;
       socket.emit('chat message', { room: 'general', text, replyTo: replyToMsg });
+      socket.emit('typing public', false);
       input.value = '';
       cancelReply();
     });
@@ -1190,6 +1403,7 @@
       selectedMsgIsPrivate = isPrivate;
       const isMine = isPrivate ? msg.fromNick === myNick : msg.nick === myNick;
       const canModify = isMine || isAdmin;
+      document.getElementById('msgReactionPicker').classList.add('hidden');
       document.getElementById('msgReplyActionBtn').classList.toggle('hidden', isPrivate);
       document.getElementById('msgEditActionBtn').classList.toggle('hidden', !canModify);
       document.getElementById('msgDeleteActionBtn').classList.toggle('hidden', !canModify);
@@ -1385,72 +1599,153 @@
       currentPmPeer = peer;
       document.getElementById('pmTitle').textContent = 'שיחה עם ' + peer.emoji + ' ' + peer.nick;
       document.getElementById('adminSpyBanner').classList.add('hidden');
+      document.getElementById('pmTypingIndicator').classList.add('hidden');
       document.getElementById('pmForm').classList.remove('hidden');
-      renderPmMessages();
       openModal('pmModal');
+      renderPmMessages();
+      requestAnimationFrame(() => {
+        const box = document.getElementById('pmMessages');
+        box.scrollTop = box.scrollHeight;
+      });
     }
 
-    function renderPmMessages() {
-      const container = document.getElementById('pmMessages');
-      container.innerHTML = '';
-      const list = currentAdminSpyPair
-        ? adminDmLogs.filter((m) => {
-            const a = m.fromNick || m.fromName;
-            const b = m.toNick || m.toName;
-            return (a === currentAdminSpyPair.userA && b === currentAdminSpyPair.userB) ||
-                   (a === currentAdminSpyPair.userB && b === currentAdminSpyPair.userA);
-          })
-        : privateMessages.filter((m) => {
-            return m.fromNick === currentPmPeer.nick || m.toNick === currentPmPeer.nick;
-          });
+    document.getElementById('pmInput').addEventListener('input', () => {
+      if (!currentPmPeer) return;
+      const dirEntry = directory.find((u) => u.nick === currentPmPeer.nick && u.online);
+      if (!dirEntry || !dirEntry.socketId) return;
+      socket.emit('typing private', { targetId: dirEntry.socketId, isTyping: true });
+      clearTimeout(pmTypingTimer);
+      pmTypingTimer = setTimeout(() => {
+        socket.emit('typing private', { targetId: dirEntry.socketId, isTyping: false });
+      }, 1800);
+    });
 
-      if (!list.length) {
-        container.innerHTML = '<div style="text-align:center;color:var(--muted);margin:auto;">אין הודעות בשיחה זו</div>';
+    socket.on('user typing private', ({ fromNick, fromEmoji, isTyping }) => {
+      const el = document.getElementById('pmTypingIndicator');
+      if (currentPmPeer && currentPmPeer.nick === fromNick && isTyping) {
+        el.textContent = (fromEmoji || '😀') + ' ' + fromNick + ' מקליד/ה...';
+        el.classList.remove('hidden');
+      } else if (currentPmPeer && currentPmPeer.nick === fromNick) {
+        el.classList.add('hidden');
+      }
+    });
+
+    // קבוצות מרובות משתתפים
+    document.getElementById('openCreateGroupBtn').onclick = () => {
+      closeMenu();
+      document.getElementById('newGroupNameInput').value = '';
+      const box = document.getElementById('groupMembersChecklist');
+      box.innerHTML = '';
+      directory.filter((u) => u.nick !== myNick).forEach((u) => {
+        const label = document.createElement('label');
+        label.className = 'group-member-item';
+        label.innerHTML = '<input type="checkbox" value="' + u.nick + '" /> <span>' + (u.emoji || '😀') + ' ' + u.nick + '</span>';
+        box.appendChild(label);
+      });
+      openModal('createGroupModal');
+    };
+
+    document.getElementById('confirmCreateGroupBtn').onclick = () => {
+      const name = document.getElementById('newGroupNameInput').value.trim();
+      if (!name) {
+        showToast('יש להזין שם לקבוצה');
         return;
       }
+      const checked = Array.from(document.querySelectorAll('#groupMembersChecklist input:checked')).map((el) => el.value);
+      if (!checked.length) {
+        showToast('בחר לפחות משתתף אחד');
+        return;
+      }
+      socket.emit('create group', { name, memberNicks: checked });
+      closeModal('createGroupModal');
+    };
 
-      list.forEach((m) => {
-        const isMine = !currentAdminSpyPair && m.fromNick === myNick;
+    socket.on('groups list', (groups) => {
+      customGroups = groups || [];
+      renderMenuGroups();
+    });
+
+    socket.on('group created', (group) => {
+      if (!customGroups.some((g) => g.id === group.id)) {
+        customGroups.push(group);
+      }
+      renderMenuGroups();
+      showToast('נוצרה קבוצה חדשה: ' + group.name);
+    });
+
+    socket.on('group message', (msg) => {
+      const g = customGroups.find((x) => x.id === msg.groupId);
+      if (g) {
+        if (!g.messages) g.messages = [];
+        g.messages.push(msg);
+      }
+      if (currentGroup && currentGroup.id === msg.groupId) {
+        renderGroupMessages();
+      } else if (msg.nick !== myNick) {
+        showToast('הודעה בקבוצה ' + (g ? g.name : '') + ' מ-' + msg.nick);
+      }
+    });
+
+    function renderMenuGroups() {
+      const list = document.getElementById('menuGroupsList');
+      list.innerHTML = '';
+      if (!customGroups.length) {
+        list.innerHTML = '<div class="participant-row" style="color:var(--muted);cursor:default;">אין קבוצות פתוחות</div>';
+        return;
+      }
+      customGroups.forEach((g) => {
+        const row = document.createElement('div');
+        row.className = 'participant-row';
+        row.textContent = '👥 ' + g.name + ' (' + g.members.length + ')';
+        row.onclick = () => {
+          closeMenu();
+          currentGroup = g;
+          document.getElementById('groupChatTitle').textContent = '👥 ' + g.name;
+          openModal('groupChatModal');
+          renderGroupMessages();
+        };
+        list.appendChild(row);
+      });
+    }
+
+    function renderGroupMessages() {
+      const container = document.getElementById('groupMessages');
+      container.innerHTML = '';
+      if (!currentGroup || !currentGroup.messages || !currentGroup.messages.length) {
+        container.innerHTML = '<div style="text-align:center;color:var(--muted);margin:auto;">אין הודעות בקבוצה זו</div>';
+        return;
+      }
+      currentGroup.messages.forEach((m) => {
+        const isMine = m.nick === myNick;
         const row = document.createElement('div');
         row.className = 'msg-row' + (isMine ? ' mine' : '');
         const bubble = document.createElement('div');
         bubble.className = 'msg-bubble';
-        bubble.onclick = () => { if (!currentAdminSpyPair) openMsgActions(m, true); };
-
         const sender = document.createElement('div');
         sender.className = 'msg-sender';
-        sender.textContent = (m.fromEmoji || '😀') + ' ' + m.fromNick;
+        sender.textContent = (m.emoji || '😀') + ' ' + m.nick + (isMine ? ' (אתה)' : '');
         bubble.appendChild(sender);
-
         const txt = document.createElement('div');
         txt.className = 'msg-text';
         txt.textContent = m.text;
         bubble.appendChild(txt);
-
         const meta = document.createElement('div');
         meta.className = 'msg-meta';
-        meta.textContent = (m.edited ? '• נערך ' : '') + (m.time || '');
+        meta.textContent = m.time || '';
         bubble.appendChild(meta);
-
         row.appendChild(bubble);
-        row.appendChild(buildReactionsEl(m.reactions, true, m.id));
         container.appendChild(row);
       });
       container.scrollTop = container.scrollHeight;
     }
 
-    document.getElementById('pmForm').addEventListener('submit', (e) => {
+    document.getElementById('groupChatForm').addEventListener('submit', (e) => {
       e.preventDefault();
-      if (!currentPmPeer) return;
-      const input = document.getElementById('pmInput');
+      if (!currentGroup) return;
+      const input = document.getElementById('groupMsgInput');
       const text = input.value.trim();
       if (!text) return;
-      const dirEntry = directory.find((u) => u.nick === currentPmPeer.nick && u.online);
-      if (!dirEntry || !dirEntry.socketId) {
-        showToast('המשתמש לא מחובר כרגע');
-        return;
-      }
-      socket.emit('private message', { targetId: dirEntry.socketId, text });
+      socket.emit('group message', { groupId: currentGroup.id, text });
       input.value = '';
     });
 
