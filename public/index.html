@@ -1611,10 +1611,28 @@
     // עזיבת צ'אט
     document.getElementById('leaveChatBtn').onclick = () => {
       if (confirm('לצאת מהצ\'אט?')) {
+        socket.emit('leave chat');
         localStorage.removeItem('anonChatProfile');
-        location.reload();
+        myNick = '';
+        privateMessages = [];
+        customGroups = [];
+        currentPmPeer = null;
+        currentGroup = null;
+        currentAdminSpyPair = null;
+        closeMenu();
+        closeModal('pmModal');
+        closeModal('groupChatModal');
+        renderMenuPrivateChats();
+        renderMenuGroups();
+        document.getElementById('nickInput').value = '';
+        document.getElementById('loginScreen').classList.remove('hidden');
       }
     };
+
+    socket.on('left chat', () => {
+      localStorage.removeItem('anonChatProfile');
+      document.getElementById('loginScreen').classList.remove('hidden');
+    });
 
     // שיחות פרטיות
     socket.on('private history', (msgs) => {
@@ -1677,10 +1695,18 @@
 
     socket.on('user purged', ({ nick }) => {
       privateMessages = privateMessages.filter((m) => m.fromNick !== nick && m.toNick !== nick);
+      customGroups = customGroups
+        .map((g) => ({ ...g, members: (g.members || []).filter((m) => m !== nick) }))
+        .filter((g) => g.members.length > 0);
       renderMenuPrivateChats();
+      renderMenuGroups();
       if (currentPmPeer && currentPmPeer.nick === nick) {
         closeModal('pmModal');
         currentPmPeer = null;
+      }
+      if (currentGroup && !currentGroup.members.includes(myNick)) {
+        closeModal('groupChatModal');
+        currentGroup = null;
       }
     });
 
