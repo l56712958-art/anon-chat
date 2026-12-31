@@ -191,6 +191,10 @@ io.on('connection', (socket) => {
     users.delete(socket.id);
     admins.delete(socket.id);
     purgeUserData(targetNick, socket.id);
+    broadcastStats();
+    socket.emit('left chat');
+  });
+
   socket.on('chat message', ({ room, text, replyTo, stickerId }) => {
     const user = users.get(socket.id);
     if (!user) return;
