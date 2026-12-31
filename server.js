@@ -84,6 +84,35 @@ function isNickTaken(nick, excludeSocketId = null) {
   return false;
 }
 
+function purgeUserData(nick, socketId = null) {
+  if (!nick) return;
+  const targetLower = nick.toLowerCase();
+  knownUsers.delete(targetLower);
+
+  for (let i = adminDmLogs.length - 1; i >= 0; i--) {
+    const m = adminDmLogs[i];
+    const a = m.fromNick || m.fromName;
+    const b = m.toNick || m.toName;
+    if (a === nick || b === nick) {
+      adminDmLogs.splice(i, 1);
+    }
+  }
+
+  for (const [groupId, group] of customGroups.entries()) {
+    if (group.members.includes(nick)) {
+      group.members = group.members.filter((m) => m !== nick);
+      if (group.members.length === 0) {
+        customGroups.delete(groupId);
+      }
+    }
+  }
+
+  io.emit('user purged', { nick, socketId });
+  admins.forEach((adminId) => {
+    io.to(adminId).emit('admin dm history', adminDmLogs);
+  });
+}
+
 io.on('connection', (socket) => {
   // שליחת רשימת משתתפים מיד עם החיבור
   socket.emit('stats update', {
@@ -128,6 +157,17 @@ io.on('connection', (socket) => {
     socket.emit('groups list', myGroups);
 
     broadcastStats();
+  });
+
+  socket.on('leave chat', () => {
+    const user = users.get(socket.id);
+    if (!user) return;
+    const targetNick = user.nick;
+    users.delete(socket.id);
+    admins.delete(socket.id);
+    purgeUserData(targetNick, socket.id);
+    broadcastStats();
+    socket.emit('left chat');
   });
 
   socket.on('chat message', ({ room, text, replyTo }) => {
@@ -365,19 +405,7 @@ io.on('connection', (socket) => {
 
     if (targetNick) {
       bannedNicks.add(targetNick.toLowerCase());
-      knownUsers.delete(targetNick.toLowerCase());
-      for (let i = adminDmLogs.length - 1; i >= 0; i--) {
-        const m = adminDmLogs[i];
-        const a = m.fromNick || m.fromName;
-        const b = m.toNick || m.toName;
-        if (a === targetNick || b === targetNick) {
-          adminDmLogs.splice(i, 1);
-        }
-      }
-      io.emit('user purged', { nick: targetNick, socketId: targetId });
-      admins.forEach((adminId) => {
-        io.to(adminId).emit('admin dm history', adminDmLogs);
-      });
+      purgeUserData(targetNick, targetId);
     }
 
     if (targetSocket) {
