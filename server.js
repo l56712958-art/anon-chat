@@ -13,9 +13,9 @@ const ADMIN_SECRET = process.env.ADMIN_SECRET || '1234';
 
 app.use(express.static(path.join(__dirname, 'public')));
 
-const users = new Map(); // socketId -> { nick, emoji, room, online }
-const admins = new Set(); // socketIds
-const reports = []; // { id, reporterSocketId, targetSocketId, targetName, reason, time }
+const users = new Map();
+const admins = new Set();
+const reports = [];
 let reportSeq = 1;
 let msgSeq = 1;
 
@@ -42,7 +42,15 @@ io.on('connection', (socket) => {
     const cleanEmoji = emoji || '😀';
     users.set(socket.id, { nick: cleanNick, emoji: cleanEmoji, room: 'general', online: true });
     socket.join('general');
-    socket.to('general').emit('system message', cleanEmoji + ' ' + cleanNick + ' הצטרף/ה לצ\'אט');
+    broadcastStats();
+  });
+
+  socket.on('update profile', ({ nick, emoji }) => {
+    const existing = users.get(socket.id);
+    if (!existing) return;
+    const cleanNick = (nick || 'אנונימי').trim().slice(0, 20);
+    const cleanEmoji = emoji || existing.emoji || '😀';
+    users.set(socket.id, { ...existing, nick: cleanNick, emoji: cleanEmoji });
     broadcastStats();
   });
 
@@ -154,7 +162,6 @@ io.on('connection', (socket) => {
     if (user) {
       users.delete(socket.id);
       admins.delete(socket.id);
-      io.to('general').emit('system message', user.emoji + ' ' + user.nick + ' יצא/ה מהצ\'אט');
       broadcastStats();
     }
   });
