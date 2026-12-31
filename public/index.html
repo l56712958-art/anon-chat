@@ -79,41 +79,28 @@
       background: #450a0a; border: 1px solid #991b1b; color: #fecaca;
     }
     .menu-section-title {
-      font-size: 0.8rem; color: var(--muted); margin-top: 6px; padding-right: 4px;
+      font-size: 0.85rem; color: var(--muted); margin-top: 8px; padding-right: 4px; font-weight: 600;
     }
-    .dm-menu-list {
+    .dm-menu-list, .participants-menu-list {
       display: flex; flex-direction: column; gap: 6px; max-height: 210px; overflow-y: auto;
     }
-    .participants-menu-list {
-      display: flex; flex-direction: column; gap: 6px; max-height: 210px; overflow-y: auto;
-    }
-    .participant-row {
-      width: 100%; text-align: right; padding: 8px 10px; border-radius: 10px;
+    .participant-row, .wa-chat-row {
+      width: 100%; text-align: right; padding: 12px 14px; border-radius: 12px;
       background: #0f172a; border: 1px solid var(--border); color: var(--text);
-      display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.88rem;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 0.95rem;
     }
-    .participant-row:hover { border-color: var(--primary); }
-    .wa-chat-row {
-      width: 100%; text-align: right; padding: 9px 10px; border-radius: 10px;
-      background: #0f172a; border: 1px solid var(--border); color: var(--text);
-      display: flex; align-items: center; gap: 10px;
-    }
-    .wa-chat-row:hover { border-color: var(--primary); }
-    .wa-avatar {
-      width: 38px; height: 38px; border-radius: 50%; background: #334155;
-      display: flex; align-items: center; justify-content: center; font-size: 1.25rem; flex-shrink: 0;
-    }
+    .participant-row:hover, .wa-chat-row:hover { border-color: var(--primary); }
     .wa-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-    .wa-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
-    .wa-name { font-weight: 700; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .wa-time { font-size: 0.7rem; color: var(--muted); flex-shrink: 0; }
-    .wa-bottom { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .wa-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .wa-name { font-weight: 700; font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .wa-time { font-size: 0.72rem; color: var(--muted); flex-shrink: 0; }
+    .wa-bottom { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .wa-preview {
-      font-size: 0.78rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      font-size: 0.8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .dm-badge {
-      background: var(--success); color: #052e16; font-size: 0.7rem;
-      padding: 2px 7px; border-radius: 99px; font-weight: 800; flex-shrink: 0;
+      background: var(--success); color: #052e16; font-size: 0.72rem;
+      padding: 2px 8px; border-radius: 99px; font-weight: 800; flex-shrink: 0;
     }
     .dm-badge.spy { background: #f59e0b; color: #1c1917; }
 
@@ -145,9 +132,7 @@
     }
     .msg-time { font-size: 0.7rem; opacity: 0.7; margin-top: 4px; display: block; }
     .msg-actions { display: flex; gap: 6px; margin-top: 4px; }
-    .reactions-row {
-      display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px;
-    }
+    .reactions-row { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
     .reaction-pill {
       background: #0f172a; border: 1px solid var(--border); border-radius: 99px;
       padding: 2px 7px; font-size: 0.78rem; color: var(--text); cursor: pointer;
@@ -192,9 +177,7 @@
       display: flex; align-items: center; justify-content: space-between; gap: 4px;
       padding-bottom: 8px; border-bottom: 1px solid var(--border);
     }
-    .react-choice {
-      background: transparent; font-size: 1.45rem; padding: 4px; border-radius: 50%;
-    }
+    .react-choice { background: transparent; font-size: 1.45rem; padding: 4px; border-radius: 50%; }
     .react-choice:hover { background: #1e293b; transform: scale(1.18); }
     .react-plus-btn {
       background: #1e293b; border: 1px solid var(--border); color: var(--text);
@@ -202,10 +185,7 @@
       display: flex; align-items: center; justify-content: center; flex-shrink: 0;
     }
     .react-plus-btn.active { background: var(--primary); border-color: var(--primary); color: #fff; }
-    .wa-emoji-panel {
-      display: flex; flex-direction: column; gap: 8px;
-      max-height: 240px; overflow-y: auto; padding-top: 4px;
-    }
+    .wa-emoji-panel { display: flex; flex-direction: column; gap: 8px; max-height: 240px; overflow-y: auto; padding-top: 4px; }
     .wa-cat-tabs {
       display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px;
       background: #0f172a; border-bottom: 1px solid var(--border);
@@ -216,23 +196,12 @@
       border: 1px solid #475569; flex-shrink: 0;
     }
     .wa-cat-tab.active { background: var(--primary); color: #fff; border-color: #60a5fa; }
-    .wa-emoji-grid {
-      display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px;
-    }
-    .wa-emoji-item {
-      background: transparent; font-size: 1.35rem; padding: 5px; border-radius: 8px;
-    }
+    .wa-emoji-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+    .wa-emoji-item { background: transparent; font-size: 1.35rem; padding: 5px; border-radius: 8px; }
     .wa-emoji-item:hover { background: #1e293b; }
-    .msg-menu-actions {
-      display: flex; flex-direction: column; gap: 6px;
-    }
-    .msg-menu-btn {
-      width: 100%; text-align: right; padding: 10px 12px; border-radius: 10px;
-      background: #1e293b; color: var(--text); font-size: 0.92rem;
-    }
-    .msg-menu-btn.danger-btn {
-      background: #7f1d1d; color: #fecaca;
-    }
+    .msg-menu-actions { display: flex; flex-direction: column; gap: 6px; }
+    .msg-menu-btn { width: 100%; text-align: right; padding: 10px 12px; border-radius: 10px; background: #1e293b; color: var(--text); font-size: 0.92rem; }
+    .msg-menu-btn.danger-btn { background: #7f1d1d; color: #fecaca; }
 
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65);
@@ -343,12 +312,12 @@
 
       <div class="menu-section-title">👥 משתתפים בצ'אט (<span id="menuUsersCount">0</span>)</div>
       <div class="participants-menu-list" id="menuParticipantsList">
-        <div style="font-size:0.82rem; color:var(--muted); padding:4px;">אין משתתפים מחוברים</div>
+        <div class="participant-row" style="color:var(--muted);">אין משתתפים מחוברים</div>
       </div>
 
       <div class="menu-section-title">💬 שיחות פרטיות</div>
       <div class="dm-menu-list" id="menuDmList">
-        <div style="font-size:0.82rem; color:var(--muted); padding:4px;">אין שיחות פרטיות פתוחות</div>
+        <div class="wa-chat-row" style="color:var(--muted);">אין שיחות פרטיות פתוחות</div>
       </div>
       <button class="menu-item" type="button" style="color:#fca5a5; margin-top:auto;" onclick="leaveChatFromMenu()">🚪 עזיבת הצ'אט</button>
     </aside>
@@ -739,10 +708,6 @@
       btn.type = 'button';
       btn.className = 'wa-chat-row';
 
-      const av = document.createElement('div');
-      av.className = 'wa-avatar';
-      av.textContent = avatar || '💬';
-
       const info = document.createElement('div');
       info.className = 'wa-info';
 
@@ -750,7 +715,7 @@
       top.className = 'wa-top';
       const nm = document.createElement('span');
       nm.className = 'wa-name';
-      nm.textContent = name;
+      nm.textContent = `${avatar || '💬'} ${name}`;
       const tm = document.createElement('span');
       tm.className = 'wa-time';
       tm.textContent = time || '';
@@ -773,7 +738,6 @@
 
       info.appendChild(top);
       info.appendChild(bottom);
-      btn.appendChild(av);
       btn.appendChild(info);
       btn.onclick = onClick;
       return btn;
@@ -785,7 +749,7 @@
       if (countEl) countEl.textContent = String(directory.length);
       if (!box) return;
       if (!directory.length) {
-        box.innerHTML = '<div style="font-size:0.82rem; color:var(--muted); padding:4px;">אין משתתפים מחוברים</div>';
+        box.innerHTML = '<div class="participant-row" style="color:var(--muted);">אין משתתפים מחוברים</div>';
         return;
       }
       box.innerHTML = '';
@@ -798,11 +762,6 @@
         nameSpan.textContent = `${u.name}${isMe ? ' (אתה)' : ''}`;
         btn.appendChild(nameSpan);
         if (!isMe) {
-          const tag = document.createElement('span');
-          tag.style.fontSize = '0.74rem';
-          tag.style.color = '#93c5fd';
-          tag.textContent = '💬 פרופיל';
-          btn.appendChild(tag);
           btn.onclick = () => {
             closeSideMenu();
             openProfileModal({ id: u.socketId, nick: u.nick, emoji: u.emoji });
@@ -819,7 +778,7 @@
       const adminConvs = isAdmin ? groupAdminConversations() : [];
 
       if (!peerNicks.length && !adminConvs.length) {
-        box.innerHTML = '<div style="font-size:0.82rem; color:var(--muted); padding:4px;">אין שיחות פרטיות פתוחות</div>';
+        box.innerHTML = '<div class="wa-chat-row" style="color:var(--muted);">אין שיחות פרטיות פתוחות</div>';
         return;
       }
 
@@ -920,12 +879,7 @@
         wrap.className = 'dm-bubble-wrap ' + (isFirst ? 'me' : 'other');
         const b = document.createElement('div');
         b.className = 'dm-bubble ' + (isFirst ? 'me' : 'other');
-        attachMessageMenuTrigger(b, {
-          type: 'dm',
-          id: m.id,
-          canDelete: isAdmin,
-          replyData: null
-        });
+        attachMessageMenuTrigger(b, { type: 'dm', id: m.id, canDelete: isAdmin, replyData: null });
         const sender = document.createElement('div');
         sender.className = 'dm-bubble-sender';
         sender.textContent = m.fromName || m.fromId;
@@ -1171,12 +1125,7 @@
       replyBtn.type = 'button';
       replyBtn.className = 'btn-sm';
       replyBtn.textContent = '↩ הגב';
-      replyBtn.onclick = () => setReplyTarget({
-        id: msg.id,
-        nick: msg.nick,
-        emoji: msg.emoji,
-        text: msg.text
-      });
+      replyBtn.onclick = () => setReplyTarget({ id: msg.id, nick: msg.nick, emoji: msg.emoji, text: msg.text });
       actions.appendChild(replyBtn);
 
       wrap.appendChild(meta);
@@ -1366,12 +1315,7 @@
 
         const b = document.createElement('div');
         b.className = 'dm-bubble ' + (isMe ? 'me' : 'other');
-        attachMessageMenuTrigger(b, {
-          type: 'dm',
-          id: m.id,
-          canDelete: isMe || isAdmin,
-          replyData: null
-        });
+        attachMessageMenuTrigger(b, { type: 'dm', id: m.id, canDelete: isMe || isAdmin, replyData: null });
 
         const txt = document.createElement('div');
         txt.textContent = m.text;
