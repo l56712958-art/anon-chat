@@ -16,6 +16,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 const users = new Map();
 const admins = new Set();
 const reports = [];
+const adminDmLogs = [];
 let reportSeq = 1;
 let msgSeq = 1;
 
@@ -79,36 +80,25 @@ io.on('connection', (socket) => {
   socket.on('private message', ({ targetId, text }) => {
     const sender = users.get(socket.id);
     if (!sender || !text || !text.trim() || !users.has(targetId)) return;
+    const recipient = users.get(targetId);
     const payload = {
       fromId: socket.id,
       fromName: sender.emoji + ' ' + sender.nick,
       toId: targetId,
+      toName: recipient ? (recipient.emoji + ' ' + recipient.nick) : targetId,
       text: text.trim().slice(0, 500),
       time: new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })
     };
     io.to(targetId).emit('private message', payload);
     socket.emit('private message', payload);
-  });
 
-  socket.on('report user', ({ targetId, reason }) => {
-    const reporter = users.get(socket.id);
-    const target = users.get(targetId);
-    if (!reporter || !target) return;
-
-    const report = {
-      id: 'rep-' + (reportSeq++),
-      reporterSocketId: socket.id,
-      reporterName: reporter.emoji + ' ' + reporter.nick,
-      targetSocketId: targetId,
-      targetName: target.emoji + ' ' + target.nick,
-      reason: (reason || 'ללא סיבה מצוינת').trim().slice(0, 200),
-      time: new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })
-    };
-    reports.push(report);
-
+    // שידור למנהלים מחוברים (ללא שידור כפול אם מנהל משתתף בשיחה)
+    adminDmLogs.push(payload);
+    if (adminDmLogs.length > 200) adminDmLogs.shift();
     admins.forEach((adminId) => {
-      io.to(adminId).emit('new report', report);
-      io.to(adminId).emit('reports list', reports);
+      if (adminId !== socket.id && adminId !== targetId) {
+        io.to(adminId).emit('admin dm log', payload);
+      }
     });
   });
 
@@ -117,6 +107,7 @@ io.on('connection', (socket) => {
       admins.add(socket.id);
       socket.emit('admin status', { isAdmin: true });
       socket.emit('reports list', reports);
+      socket.emit('admin dm history', adminDmLogs);
     } else {
       socket.emit('admin status', { isAdmin: false });
     }
