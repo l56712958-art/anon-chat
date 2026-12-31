@@ -1,4 +1,4 @@
-```html
+
 <!DOCTYPE html>
 <html lang="he" dir="rtl">
 <head>
@@ -75,6 +75,21 @@
       width: 100%; text-align: right; padding: 11px 14px; border-radius: 10px;
       background: #0f172a; color: var(--text); font-size: 0.95rem;
     }
+    .menu-section-title {
+      font-size: 0.8rem; color: var(--muted); margin-top: 6px; padding-right: 4px;
+    }
+    .dm-menu-list {
+      display: flex; flex-direction: column; gap: 6px; max-height: 170px; overflow-y: auto;
+    }
+    .dm-menu-item {
+      width: 100%; text-align: right; padding: 9px 12px; border-radius: 10px;
+      background: #0f172a; border: 1px solid var(--border); color: var(--text);
+      font-size: 0.9rem; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .dm-badge {
+      background: var(--primary); color: #fff; font-size: 0.72rem;
+      padding: 2px 7px; border-radius: 99px; font-weight: 700;
+    }
 
     #messages {
       flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px;
@@ -147,15 +162,23 @@
     }
 
     #toastBox {
-      position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+      position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
+      width: min(92vw, 420px);
       display: flex; flex-direction: column; gap: 8px; z-index: 300; pointer-events: none;
     }
     .toast {
       background: #1e293b; border: 1px solid var(--primary); color: #fff;
       padding: 10px 16px; border-radius: 10px; font-size: 0.9rem;
-      box-shadow: 0 4px 14px rgba(0,0,0,0.4);
+      box-shadow: 0 6px 20px rgba(0,0,0,0.45);
     }
     .toast.err { border-color: var(--danger); background: #450a0a; }
+    .toast.dm-alert {
+      pointer-events: auto; cursor: pointer;
+      background: #172554; border: 1px solid #60a5fa;
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .toast-dm-title { font-weight: 700; font-size: 0.9rem; color: #bfdbfe; }
+    .toast-dm-body { font-size: 0.85rem; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .hidden { display: none !important; }
   </style>
 </head>
@@ -191,7 +214,11 @@
       <button class="menu-item" type="button" onclick="openReportFromMenu()">🚩 דיווח על משתמש</button>
       <button class="menu-item" type="button" onclick="toggleAdminFromMenu()">🔐 מצב מנהל (קוד)</button>
       <button class="menu-item hidden" id="menuReportsBtn" type="button" onclick="openReportsFromMenu()">📋 דיווחים למנהל</button>
-      <button class="menu-item" type="button" style="color:#fca5a5;" onclick="leaveChatFromMenu()">🚪 עזיבת הצ'אט</button>
+      <div class="menu-section-title">💬 שיחות פרטיות</div>
+      <div class="dm-menu-list" id="menuDmList">
+        <div style="font-size:0.82rem; color:var(--muted); padding:4px;">אין שיחות פרטיות פתוחות</div>
+      </div>
+      <button class="menu-item" type="button" style="color:#fca5a5; margin-top:auto;" onclick="leaveChatFromMenu()">🚪 עזיבת הצ'אט</button>
     </aside>
   </div>
 
@@ -339,8 +366,56 @@
     let selectedProfileUser = null;
     let activeDmUserId = null;
     let dmHistory = {};
+    let dmPeers = {};
+    let dmUnread = {};
     let currentReports = [];
     let replyingTo = null;
+
+    function renderDmMenuList() {
+      const box = document.getElementById('menuDmList');
+      if (!box) return;
+      const peerIds = Object.keys(dmPeers);
+      if (!peerIds.length) {
+        box.innerHTML = '<div style="font-size:0.82rem; color:var(--muted); padding:4px;">אין שיחות פרטיות פתוחות</div>';
+        return;
+      }
+      box.innerHTML = '';
+      peerIds.forEach((peerId) => {
+        const peer = dmPeers[peerId];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'dm-menu-item';
+        const label = document.createElement('span');
+        label.textContent = `${peer.emoji || '💬'} ${peer.nick || 'משתמש'}`;
+        btn.appendChild(label);
+
+        const unread = dmUnread[peerId] || 0;
+        if (unread > 0) {
+          const badge = document.createElement('span');
+          badge.className = 'dm-badge';
+          badge.textContent = String(unread);
+          btn.appendChild(badge);
+        }
+
+        btn.onclick = () => {
+          closeSideMenu();
+          openDmWithUser({ id: peerId, nick: peer.nick || 'משתמש', emoji: peer.emoji || '💬' });
+        };
+        box.appendChild(btn);
+      });
+    }
+
+    function openDmWithUser(user) {
+      if (!user || !user.id) return;
+      activeDmUserId = user.id;
+      dmPeers[user.id] = { nick: user.nick || 'משתמש', emoji: user.emoji || '💬' };
+      dmUnread[user.id] = 0;
+      renderDmMenuList();
+      document.getElementById('dmTitle').textContent = `שיחה עם ${dmPeers[user.id].emoji} ${dmPeers[user.id].nick}`;
+      closeModals();
+      renderDm();
+      document.getElementById('dmModal').style.display = 'flex';
+    }
 
     function setReplyTarget(target) {
       replyingTo = target;
@@ -460,6 +535,26 @@
       t.textContent = text;
       box.appendChild(t);
       setTimeout(() => t.remove(), 3500);
+    }
+
+    function showDmBanner(peer, text) {
+      const box = document.getElementById('toastBox');
+      const banner = document.createElement('div');
+      banner.className = 'toast dm-alert';
+      const title = document.createElement('div');
+      title.className = 'toast-dm-title';
+      title.textContent = `💬 הודעה פרטית מ-${peer.emoji || ''} ${peer.nick || 'משתמש'}`;
+      const body = document.createElement('div');
+      body.className = 'toast-dm-body';
+      body.textContent = text;
+      banner.appendChild(title);
+      banner.appendChild(body);
+      banner.onclick = () => {
+        banner.remove();
+        openDmWithUser(peer);
+      };
+      box.prepend(banner);
+      setTimeout(() => banner.remove(), 5500);
     }
 
     function joinChatWithProfile(nick, emoji) {
@@ -588,11 +683,7 @@
 
     document.getElementById('paStartDmBtn').onclick = () => {
       if (!selectedProfileUser) return;
-      activeDmUserId = selectedProfileUser.id;
-      document.getElementById('dmTitle').textContent = `שיחה עם ${selectedProfileUser.emoji} ${selectedProfileUser.nick}`;
-      closeModals();
-      renderDm();
-      document.getElementById('dmModal').style.display = 'flex';
+      openDmWithUser(selectedProfileUser);
     };
 
     document.getElementById('paReportBtn').onclick = () => {
@@ -641,11 +732,24 @@
       const otherId = p.fromId === socket.id ? p.toId : p.fromId;
       if (!dmHistory[otherId]) dmHistory[otherId] = [];
       dmHistory[otherId].push(p);
-      if (activeDmUserId === otherId) {
+
+      if (!dmPeers[otherId]) {
+        const fromDir = directory.find(u => u.socketId === otherId);
+        dmPeers[otherId] = {
+          nick: fromDir ? fromDir.nick : (p.fromName || 'משתמש'),
+          emoji: fromDir ? fromDir.emoji : '💬'
+        };
+      }
+
+      const dmOpen = document.getElementById('dmModal').style.display === 'flex';
+      if (dmOpen && activeDmUserId === otherId) {
+        dmUnread[otherId] = 0;
         renderDm();
       } else if (p.fromId !== socket.id) {
-        showToast(`הודעה פרטית חדשה מ-${p.fromName}`);
+        dmUnread[otherId] = (dmUnread[otherId] || 0) + 1;
+        showDmBanner({ id: otherId, ...dmPeers[otherId] }, p.text);
       }
+      renderDmMenuList();
     });
 
     function renderDm() {
@@ -665,6 +769,12 @@
 
     socket.on('stats update', (data) => {
       directory = data.directory || [];
+      directory.forEach((u) => {
+        if (dmPeers[u.socketId]) {
+          dmPeers[u.socketId] = { nick: u.nick, emoji: u.emoji };
+        }
+      });
+      renderDmMenuList();
       document.getElementById('onlineCount').textContent = data.onlineCount;
       renderUsersList();
     });
