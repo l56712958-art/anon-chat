@@ -1,18 +1,1640 @@
 
-<!-- ... existing code ... -->
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>צ'אט אנונימי</title>
   <style>
-    /* ... existing code ... */
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --card: #0f172a;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --danger: #ef4444;
+      --danger-dark: #7f1d1d;
+      --success: #22c55e;
+      --warning: #f59e0b;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* הסתרת כפתור המחוברים בכותרת העליונה - מוצג רק בתפריט שלוש הפסים */
     #onlineBtn, .header-online-btn {
       display: none !important;
     }
-    /* ... existing code ... */
+
+    /* מסך כניסה */
+    #loginScreen {
+      position: fixed;
+      inset: 0;
+      background: var(--bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 100;
+    }
+
+    .login-card {
+      width: 100%;
+      max-width: 400px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+      text-align: center;
+    }
+
+    .login-card h1 {
+      margin: 0 0 8px;
+      font-size: 24px;
+    }
+
+    .login-card p {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .emoji-preview {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      background: var(--card);
+      border: 2px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 36px;
+      margin: 0 auto 14px;
+      cursor: pointer;
+    }
+
+    .input-field {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 16px;
+      outline: none;
+      margin-bottom: 12px;
+    }
+
+    .input-field:focus {
+      border-color: var(--primary);
+    }
+
+    .btn {
+      border: none;
+      border-radius: 12px;
+      padding: 12px 18px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      color: #fff;
+      background: var(--primary);
+      transition: 0.15s;
+    }
+
+    .btn:hover {
+      background: var(--primary-hover);
+    }
+
+    .btn-block {
+      width: 100%;
+    }
+
+    .btn-secondary {
+      background: #334155;
+    }
+
+    .btn-danger {
+      background: var(--danger);
+    }
+
+    .btn-danger-dark {
+      background: var(--danger-dark);
+    }
+
+    /* בורר אימוג'ים */
+    .emoji-picker {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px;
+      margin-bottom: 14px;
+    }
+
+    .emoji-tabs {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .emoji-tab {
+      background: #1e293b;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 6px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .emoji-tab.active {
+      background: var(--primary);
+      border-color: var(--primary);
+    }
+
+    .emoji-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 6px;
+      max-height: 150px;
+      overflow-y: auto;
+    }
+
+    .emoji-item {
+      font-size: 22px;
+      padding: 6px;
+      border-radius: 8px;
+      cursor: pointer;
+      background: transparent;
+      border: none;
+    }
+
+    .emoji-item:hover {
+      background: #1e293b;
+    }
+
+    /* כותרת ראשית */
+    header {
+      height: 58px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      flex-shrink: 0;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .menu-btn {
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-size: 24px;
+      cursor: pointer;
+      padding: 6px;
+      border-radius: 8px;
+    }
+
+    .header-title {
+      font-size: 17px;
+      font-weight: 700;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge-btn {
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .badge-btn.danger {
+      background: var(--danger);
+      border-color: var(--danger);
+    }
+
+    /* תפריט צד */
+    #menuBackdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      z-index: 40;
+    }
+
+    #sideMenu {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: 290px;
+      max-width: 85vw;
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      z-index: 50;
+      display: flex;
+      flex-direction: column;
+      padding: 14px;
+      overflow-y: auto;
+      gap: 10px;
+    }
+
+    .menu-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 700;
+      font-size: 16px;
+      padding-bottom: 6px;
+    }
+
+    .profile-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .profile-avatar {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      background: #1e293b;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      flex-shrink: 0;
+    }
+
+    .profile-info {
+      min-width: 0;
+    }
+
+    .profile-name {
+      font-weight: 700;
+      font-size: 15px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .profile-status {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .menu-item {
+      width: 100%;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 14px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      text-align: right;
+    }
+
+    .menu-item:hover {
+      background: #1e293b;
+    }
+
+    .menu-item.danger {
+      background: var(--danger-dark);
+      border-color: #991b1b;
+    }
+
+    .menu-item.leave {
+      margin-top: auto;
+      color: #fca5a5;
+    }
+
+    .menu-section-title {
+      font-size: 13px;
+      color: var(--muted);
+      font-weight: 600;
+      margin: 6px 4px 2px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .participants-menu-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .participant-row {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .participant-row:hover {
+      background: #1e293b;
+    }
+
+    .status-dot {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .status-dot.online {
+      background: rgba(34, 197, 94, 0.15);
+      color: #4ade80;
+    }
+
+    .status-dot.offline {
+      background: rgba(148, 163, 184, 0.15);
+      color: #94a3b8;
+    }
+
+    /* אזור הודעות */
+    #messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .msg-row {
+      display: flex;
+      flex-direction: column;
+      max-width: 82%;
+      align-self: flex-start;
+    }
+
+    .msg-row.mine {
+      align-self: flex-end;
+    }
+
+    .msg-bubble {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px 12px;
+      cursor: pointer;
+      position: relative;
+      word-break: break-word;
+    }
+
+    .msg-row.mine .msg-bubble {
+      background: #1d4ed8;
+      border-color: #2563eb;
+    }
+
+    .msg-sender {
+      font-size: 12px;
+      font-weight: 700;
+      color: #93c5fd;
+      margin-bottom: 4px;
+    }
+
+    .msg-row.mine .msg-sender {
+      color: #dbeafe;
+    }
+
+    .msg-reply-quote {
+      background: rgba(0, 0, 0, 0.25);
+      border-right: 3px solid var(--primary);
+      border-radius: 6px;
+      padding: 4px 8px;
+      margin-bottom: 6px;
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+
+    .msg-text {
+      font-size: 15px;
+      line-height: 1.4;
+      white-space: pre-wrap;
+    }
+
+    .msg-meta {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+      margin-top: 4px;
+      font-size: 11px;
+      color: rgba(241, 245, 249, 0.7);
+    }
+
+    .msg-reactions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 4px;
+    }
+
+    .reaction-pill {
+      background: #1e293b;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 2px 7px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    /* פס ציטוט ושורת שליחה */
+    #replyBar {
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    #chatForm {
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    #msgInput {
+      flex: 1;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 15px;
+      outline: none;
+    }
+
+    /* מודאלים */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 80;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 420px;
+      max-height: 85dvh;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow-y: auto;
+    }
+
+    .modal-title {
+      font-size: 18px;
+      font-weight: 700;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+    }
+
+    .react-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px;
+    }
+
+    .react-btn {
+      font-size: 22px;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      padding: 4px 6px;
+      border-radius: 8px;
+    }
+
+    .react-btn:hover {
+      background: #1e293b;
+    }
+
+    .pm-messages {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      height: 280px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .admin-spy-banner {
+      background: #78350f;
+      color: #fde68a;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      text-align: center;
+    }
+
+    .toast {
+      position: fixed;
+      top: 70px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #1e293b;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 14px;
+      z-index: 200;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+    }
   </style>
-<!-- ... existing code ... -->
-      <button class="menu-item" type="button" id="toggleParticipantsBtn" onclick="toggleParticipantsCollapse()">
-        <span>👥 רשימת משתתפים (<span id="menuUsersCount">0</span>)</span>
-        <span id="participantsChevron">▴</span>
-      </button>
-      <div class="participants-menu-list" id="menuParticipantsList">
-        <div class="participant-row" style="color:var(--muted);">אין משתתפים</div>
+</head>
+<body>
+
+  <!-- מסך כניסה -->
+  <div id="loginScreen">
+    <div class="login-card">
+      <h1>צ'אט אנונימי</h1>
+      <p>בחר אימוג'י והזן כינוי כדי להיכנס</p>
+      <div class="emoji-preview" id="loginEmojiPreview" onclick="toggleLoginEmojiPicker()">😀</div>
+      <div class="emoji-picker" id="loginEmojiPicker">
+        <div class="emoji-tabs" id="loginEmojiTabs"></div>
+        <div class="emoji-grid" id="loginEmojiGrid"></div>
       </div>
-<!-- ... existing code ... -->
+      <input id="nickInput" class="input-field" type="text" maxlength="20" placeholder="הכנס כינוי (חובה)..." />
+      <button id="joinBtn" class="btn btn-block">כניסה לצ'אט</button>
+    </div>
+  </div>
+
+  <!-- כותרת עליונה -->
+  <header>
+    <div class="header-right">
+      <button class="menu-btn" id="openMenuBtn" aria-label="תפריט">☰</button>
+      <div class="header-title" id="headerTitle">קבוצה ראשית: כללי</div>
+    </div>
+    <div class="header-actions">
+      <button class="badge-btn danger hidden" id="adminReportsHeaderBtn">📋 דיווחים (0)</button>
+      <button class="badge-btn header-online-btn" id="onlineBtn">👥 מחוברים (0)</button>
+    </div>
+  </header>
+
+  <!-- תפריט צד -->
+  <div id="menuBackdrop" class="hidden" onclick="closeMenu()"></div>
+  <aside id="sideMenu" class="hidden">
+    <div class="menu-header">
+      <span>תפריט</span>
+      <button class="menu-btn" onclick="closeMenu()">✕</button>
+    </div>
+
+    <div class="profile-card">
+      <div class="profile-avatar" id="menuAvatar">😀</div>
+      <div class="profile-info">
+        <div class="profile-name" id="menuNick">משתמש</div>
+        <div class="profile-status">מחובר לצ'אט</div>
+      </div>
+    </div>
+
+    <button class="menu-item" type="button" id="toggleParticipantsBtn" onclick="toggleParticipantsCollapse()">
+      <span>👥 רשימת משתתפים (<span id="menuUsersCount">0</span>)</span>
+      <span id="participantsChevron">▴</span>
+    </button>
+    <div class="participants-menu-list" id="menuParticipantsList">
+      <div class="participant-row" style="color:var(--muted);">אין משתתפים</div>
+    </div>
+
+    <button class="menu-item" type="button" id="openRenameBtn">✏️ שינוי כינוי</button>
+    <button class="menu-item" type="button" id="openReportMenuBtn">🚩 דיווח על משתמש</button>
+    <button class="menu-item" type="button" id="adminModeBtn">🔐 מצב מנהל (קוד)</button>
+    <button class="menu-item hidden" type="button" id="adminReportsMenuBtn">📋 דיווחים למנהל (<span id="menuReportsCount">0</span>)</button>
+    <button class="menu-item hidden" type="button" id="adminDmsMenuBtn">🕵️ צ'אטים פרטיים (מנהל)</button>
+    <button class="menu-item danger hidden" type="button" id="adminClearPublicBtn">🗑️ מחק כל ההודעות בצ'אט הקבוצתי</button>
+
+    <div class="menu-section-title">💬 שיחות פרטיות</div>
+    <div class="participants-menu-list" id="menuPrivateChatsList">
+      <div class="participant-row" style="color:var(--muted); cursor:default;">אין שיחות פרטיות פתוחות</div>
+    </div>
+
+    <button class="menu-item leave" type="button" id="leaveChatBtn">🚪 עזיבת הצ'אט</button>
+  </aside>
+
+  <!-- אזור ההודעות -->
+  <main id="messages"></main>
+
+  <!-- פס תגובה -->
+  <div id="replyBar" class="hidden">
+    <span id="replyBarText"></span>
+    <button class="menu-btn" style="font-size:16px;" onclick="cancelReply()">✕</button>
+  </div>
+
+  <!-- טופס שליחה -->
+  <form id="chatForm">
+    <input id="msgInput" type="text" placeholder="כתוב הודעה..." autocomplete="off" />
+    <button class="btn" type="submit">שלח</button>
+  </form>
+
+  <!-- מודאל פעולות על הודעה -->
+  <div id="msgActionModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('msgActionModal')">
+    <div class="modal-card">
+      <h3 class="modal-title">
+        <span>פעולות על הודעה</span>
+        <button class="menu-btn" onclick="closeModal('msgActionModal')">✕</button>
+      </h3>
+      <div class="react-row">
+        <button class="react-btn" onclick="sendReactionFromModal('👍')">👍</button>
+        <button class="react-btn" onclick="sendReactionFromModal('❤️')">❤️</button>
+        <button class="react-btn" onclick="sendReactionFromModal('😂')">😂</button>
+        <button class="react-btn" onclick="sendReactionFromModal('😮')">😮</button>
+        <button class="react-btn" onclick="sendReactionFromModal('😢')">😢</button>
+        <button class="react-btn" onclick="sendReactionFromModal('🙏')">🙏</button>
+      </div>
+      <button class="menu-item" id="msgReplyActionBtn">↩️ השב להודעה</button>
+      <button class="menu-item hidden" id="msgEditActionBtn">✏️ ערוך הודעה</button>
+      <button class="menu-item danger hidden" id="msgDeleteActionBtn">🗑️ מחק הודעה</button>
+    </div>
+  </div>
+
+  <!-- מודאל עריכת הודעה -->
+  <div id="editMsgModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('editMsgModal')">
+    <div class="modal-card">
+      <h3 class="modal-title">עריכת הודעה</h3>
+      <input id="editMsgInput" class="input-field" type="text" maxlength="500" placeholder="ערוך את ההודעה..." />
+      <div class="modal-actions">
+        <button class="btn btn-secondary" onclick="closeModal('editMsgModal')">ביטול</button>
+        <button class="btn" id="saveEditMsgBtn">שמור שינוי</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- מודאל שינוי כינוי -->
+  <div id="renameModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('renameModal')">
+    <div class="modal-card">
+      <h3 class="modal-title">שינוי כינוי ואימוג'י</h3>
+      <div class="emoji-picker">
+        <div class="emoji-tabs" id="renameEmojiTabs"></div>
+        <div class="emoji-grid" id="renameEmojiGrid"></div>
+      </div>
+      <input id="renameInput" class="input-field" type="text" maxlength="20" placeholder="כינוי חדש..." />
+      <div class="modal-actions">
+        <button class="btn btn-secondary" onclick="closeModal('renameModal')">ביטול</button>
+        <button class="btn" id="saveRenameBtn">שמור</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- מודאל פעולות על משתמש -->
+  <div id="userActionModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('userActionModal')">
+    <div class="modal-card">
+      <h3 class="modal-title" id="userActionTitle">משתמש</h3>
+      <p style="margin:0;color:var(--muted);font-size:14px;">בחר פעולה עבור המשתמש</p>
+      <div class="modal-actions" style="justify-content:center;">
+        <button class="btn" id="actionPmBtn">💬 שיחה פרטית</button>
+        <button class="btn btn-danger" id="actionReportBtn">🚩 דווח</button>
+        <button class="btn btn-danger-dark hidden" id="actionKickBtn">🚫 חסום (מנהל)</button>
+        <button class="btn btn-secondary" onclick="closeModal('userActionModal')">סגור</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- מודאל דיווח -->
+  <div id="reportModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('reportModal')">
+    <div class="modal-card">
+      <h3 class="modal-title">דיווח על משתמש</h3>
+      <select id="reportTargetSelect" class="input-field"></select>
+      <input id="reportReasonInput" class="input-field" type="text" maxlength="300" placeholder="על מה אתה מדווח? (אופציונלי)" />
+      <div class="modal-actions">
+        <button class="btn btn-secondary" onclick="closeModal('reportModal')">ביטול</button>
+        <button class="btn btn-danger" id="sendReportBtn">שלח דיווח</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- מודאל שיחה פרטית -->
+  <div id="pmModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('pmModal')">
+    <div class="modal-card">
+      <h3 class="modal-title">
+        <span id="pmTitle">שיחה פרטית</span>
+        <button class="menu-btn" onclick="closeModal('pmModal')">✕</button>
+      </h3>
+      <div class="admin-spy-banner hidden" id="adminSpyBanner">🕵️ צפייה סמויה במצב מנהל (קריאה בלבד)</div>
+      <div class="pm-messages" id="pmMessages"></div>
+      <form id="pmForm" style="display:flex;gap:8px;">
+        <input id="pmInput" class="input-field" style="margin:0;flex:1;" type="text" placeholder="הודעה פרטית..." autocomplete="off" />
+        <button class="btn" type="submit">שלח</button>
+      </form>
+      <button class="btn btn-danger" id="deleteCurrentPmBtn">🗑️ מחק שיחה פרטית זו</button>
+    </div>
+  </div>
+
+  <!-- מודאל דיווחים למנהל -->
+  <div id="reportsListModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('reportsListModal')">
+    <div class="modal-card">
+      <h3 class="modal-title">
+        <span>דיווחים פתוחים</span>
+        <button class="menu-btn" onclick="closeModal('reportsListModal')">✕</button>
+      </h3>
+      <div id="reportsListContainer" style="display:flex;flex-direction:column;gap:8px;"></div>
+    </div>
+  </div>
+
+  <!-- מודאל צ'אטים פרטיים למנהל -->
+  <div id="adminDmsModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('adminDmsModal')">
+    <div class="modal-card">
+      <h3 class="modal-title">
+        <span>🕵️ צ'אטים פרטיים</span>
+        <button class="menu-btn" onclick="closeModal('adminDmsModal')">✕</button>
+      </h3>
+      <div id="adminDmsList" style="display:flex;flex-direction:column;gap:8px;"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+
+    const EMOJI_CATEGORIES = {
+      'פרצופים': ['😀','😁','😂','🤣','😊','😇','🙂','😉','😍','😘','😎','🤓','🤩','🥳','🤔','😴','😭','😡','🤯','🥶','😱','😈','👻','🤡'],
+      'לבבות': ['❤️','🧡','💛','💚','💙','💜','🖤','🤍','💔','❤️‍🔥','💖','💘','💝','💞','💓','✨','⭐','🔥'],
+      'ידיים': ['👍','👎','👌','✌️','🤞','🤟','👏','🙌','🤝','🙏','💪','🫡','🫶','👋','🖐️','🤙','☝️','👇'],
+      'חיות ועוד': ['🐶','🐱','🐼','🦊','🦁','🐯','🐸','🐵','🦄','🐝','🦋','🐢','🐬','🍕','🍔','🍟','☕','⚽']
+    };
+
+    let myNick = '';
+    let myEmoji = '😀';
+    let renameEmoji = '😀';
+    let isAdmin = false;
+    let directory = [];
+    let publicMessages = [];
+    let privateMessages = [];
+    let adminDmLogs = [];
+    let reports = [];
+    let replyToMsg = null;
+    let selectedMsg = null;
+    let selectedMsgIsPrivate = false;
+    let selectedUser = null;
+    let currentPmPeer = null; // { socketId, nick, emoji }
+    let currentAdminSpyPair = null; // { userA, userB }
+    let isParticipantsOpen = true;
+
+    function showToast(text) {
+      const t = document.getElementById('toast');
+      t.textContent = text;
+      t.classList.remove('hidden');
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => t.classList.add('hidden'), 3000);
+    }
+
+    function openModal(id) {
+      document.getElementById(id).classList.remove('hidden');
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add('hidden');
+    }
+
+    function openMenu() {
+      document.getElementById('sideMenu').classList.remove('hidden');
+      document.getElementById('menuBackdrop').classList.remove('hidden');
+      renderMenuParticipants();
+      renderMenuPrivateChats();
+    }
+
+    function closeMenu() {
+      document.getElementById('sideMenu').classList.add('hidden');
+      document.getElementById('menuBackdrop').classList.add('hidden');
+    }
+
+    function toggleParticipantsCollapse() {
+      isParticipantsOpen = !isParticipantsOpen;
+      const list = document.getElementById('menuParticipantsList');
+      const chev = document.getElementById('participantsChevron');
+      if (isParticipantsOpen) {
+        list.classList.remove('hidden');
+        chev.textContent = '▴';
+      } else {
+        list.classList.add('hidden');
+        chev.textContent = '▾';
+      }
+    }
+
+    function toggleLoginEmojiPicker() {
+      document.getElementById('loginEmojiPicker').classList.toggle('hidden');
+    }
+
+    function buildEmojiPicker(tabsId, gridId, onSelect) {
+      const tabsEl = document.getElementById(tabsId);
+      const gridEl = document.getElementById(gridId);
+      const cats = Object.keys(EMOJI_CATEGORIES);
+      let activeCat = cats[0];
+
+      function render() {
+        tabsEl.innerHTML = '';
+        cats.forEach((cat) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'emoji-tab' + (cat === activeCat ? ' active' : '');
+          btn.textContent = cat;
+          btn.onclick = () => {
+            activeCat = cat;
+            render();
+          };
+          tabsEl.appendChild(btn);
+        });
+        gridEl.innerHTML = '';
+        EMOJI_CATEGORIES[activeCat].forEach((em) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'emoji-item';
+          b.textContent = em;
+          b.onclick = () => onSelect(em);
+          gridEl.appendChild(b);
+        });
+      }
+      render();
+    }
+
+    buildEmojiPicker('loginEmojiTabs', 'loginEmojiGrid', (em) => {
+      myEmoji = em;
+      document.getElementById('loginEmojiPreview').textContent = em;
+    });
+
+    buildEmojiPicker('renameEmojiTabs', 'renameEmojiGrid', (em) => {
+      renameEmoji = em;
+    });
+
+    // כניסה לצ'אט
+    function joinChatWithProfile() {
+      const nickVal = document.getElementById('nickInput').value.trim();
+      if (!nickVal) {
+        showToast('חובה להזין כינוי לפני הכניסה לצ\'אט');
+        return;
+      }
+      socket.emit('join chat', { nick: nickVal, emoji: myEmoji });
+    }
+
+    document.getElementById('joinBtn').onclick = joinChatWithProfile;
+    document.getElementById('nickInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') joinChatWithProfile();
+    });
+
+    document.getElementById('openMenuBtn').onclick = openMenu;
+
+    // שמירת פרופיל אוטומטית אם קיים
+    const saved = localStorage.getItem('anonChatProfile');
+    if (saved) {
+      try {
+        const p = JSON.parse(saved);
+        if (p && p.nick) {
+          myEmoji = p.emoji || '😀';
+          document.getElementById('loginEmojiPreview').textContent = myEmoji;
+          document.getElementById('nickInput').value = p.nick;
+          socket.emit('join chat', { nick: p.nick, emoji: myEmoji });
+        }
+      } catch (e) {}
+    }
+
+    socket.on('join success', ({ nick, emoji }) => {
+      myNick = nick;
+      myEmoji = emoji;
+      localStorage.setItem('anonChatProfile', JSON.stringify({ nick, emoji }));
+      document.getElementById('loginScreen').classList.add('hidden');
+      document.getElementById('menuAvatar').textContent = emoji;
+      document.getElementById('menuNick').textContent = nick;
+      renderMenuParticipants();
+    });
+
+    socket.on('join error', (msg) => {
+      showToast(msg);
+      document.getElementById('loginScreen').classList.remove('hidden');
+    });
+
+    socket.on('profile updated', ({ nick, emoji }) => {
+      myNick = nick;
+      myEmoji = emoji;
+      localStorage.setItem('anonChatProfile', JSON.stringify({ nick, emoji }));
+      document.getElementById('menuAvatar').textContent = emoji;
+      document.getElementById('menuNick').textContent = nick;
+      closeModal('renameModal');
+      showToast('הכינוי עודכן בהצלחה');
+    });
+
+    socket.on('profile error', (msg) => showToast(msg));
+
+    socket.on('kicked', (msg) => {
+      localStorage.removeItem('anonChatProfile');
+      alert(msg || 'נחסמת מהצ\'אט');
+      location.reload();
+    });
+
+    // סטטיסטיקות ורשימת משתתפים
+    socket.on('stats update', (data) => {
+      directory = data.directory || [];
+      document.getElementById('menuUsersCount').textContent = directory.length;
+      document.getElementById('onlineBtn').textContent = '👥 מחוברים (' + (data.onlineCount || 0) + ')';
+      renderMenuParticipants();
+    });
+
+    function renderMenuParticipants() {
+      const list = document.getElementById('menuParticipantsList');
+      list.innerHTML = '';
+      if (!directory.length) {
+        list.innerHTML = '<div class="participant-row" style="color:var(--muted);cursor:default;">אין משתתפים</div>';
+        return;
+      }
+      directory.forEach((u) => {
+        const isMe = u.nick === myNick;
+        const row = document.createElement('div');
+        row.className = 'participant-row';
+        const left = document.createElement('span');
+        left.textContent = (u.emoji || '😀') + ' ' + u.nick + (isMe ? ' (אתה)' : '');
+        const badge = document.createElement('span');
+        badge.className = 'status-dot ' + (u.online ? 'online' : 'offline');
+        badge.textContent = u.online ? 'מחובר' : 'לא מחובר';
+        row.appendChild(left);
+        row.appendChild(badge);
+        if (!isMe) {
+          row.onclick = () => openUserAction(u);
+        }
+        list.appendChild(row);
+      });
+    }
+
+    function openUserAction(u) {
+      selectedUser = u;
+      document.getElementById('userActionTitle').textContent = (u.emoji || '😀') + ' ' + u.nick;
+      document.getElementById('actionKickBtn').classList.toggle('hidden', !isAdmin || !u.socketId);
+      document.getElementById('actionPmBtn').classList.toggle('hidden', !u.online || !u.socketId);
+      openModal('userActionModal');
+    }
+
+    document.getElementById('actionPmBtn').onclick = () => {
+      if (!selectedUser) return;
+      closeModal('userActionModal');
+      closeMenu();
+      openPrivateChat(selectedUser);
+    };
+
+    document.getElementById('actionReportBtn').onclick = () => {
+      if (!selectedUser) return;
+      closeModal('userActionModal');
+      openReportModal(selectedUser.socketId);
+    };
+
+    document.getElementById('actionKickBtn').onclick = () => {
+      if (!selectedUser || !selectedUser.socketId) return;
+      if (confirm('לחסום לצמיתות את ' + selectedUser.nick + '?')) {
+        socket.emit('admin kick', selectedUser.socketId);
+        closeModal('userActionModal');
+      }
+    };
+
+    // הודעות ציבוריות
+    socket.on('chat history', (msgs) => {
+      publicMessages = msgs || [];
+      renderPublicMessages();
+    });
+
+    socket.on('chat message', (msg) => {
+      publicMessages.push(msg);
+      renderPublicMessages();
+    });
+
+    socket.on('message edited', ({ msgId, text, edited }) => {
+      const m = publicMessages.find((x) => x.id === msgId);
+      if (m) {
+        m.text = text;
+        m.edited = edited;
+        renderPublicMessages();
+      }
+    });
+
+    socket.on('message deleted', (msgId) => {
+      publicMessages = publicMessages.filter((x) => x.id !== msgId);
+      renderPublicMessages();
+    });
+
+    socket.on('reaction updated', ({ msgId, reactions }) => {
+      const m = publicMessages.find((x) => x.id === msgId);
+      if (m) {
+        m.reactions = reactions;
+        renderPublicMessages();
+      }
+    });
+
+    socket.on('public chat cleared', () => {
+      publicMessages = [];
+      renderPublicMessages();
+      showToast('ההיסטוריה בקבוצה הראשית נמחקה');
+    });
+
+    function buildReactionsEl(reactions, isPrivate, id) {
+      const wrap = document.createElement('div');
+      wrap.className = 'msg-reactions';
+      if (!reactions) return wrap;
+      const counts = {};
+      Object.values(reactions).forEach((em) => {
+        counts[em] = (counts[em] || 0) + 1;
+      });
+      Object.entries(counts).forEach(([em, count]) => {
+        const pill = document.createElement('span');
+        pill.className = 'reaction-pill';
+        pill.textContent = em + (count > 1 ? ' ' + count : '');
+        pill.onclick = (e) => {
+          e.stopPropagation();
+          if (isPrivate) {
+            socket.emit('toggle private reaction', { dmId: id, emoji: em });
+          } else {
+            socket.emit('toggle reaction', { msgId: id, emoji: em });
+          }
+        };
+        wrap.appendChild(pill);
+      });
+      return wrap;
+    }
+
+    function renderPublicMessages() {
+      const container = document.getElementById('messages');
+      container.innerHTML = '';
+      publicMessages.forEach((m) => {
+        const isMine = m.nick === myNick;
+        const row = document.createElement('div');
+        row.className = 'msg-row' + (isMine ? ' mine' : '');
+
+        const bubble = document.createElement('div');
+        bubble.className = 'msg-bubble';
+        bubble.onclick = () => openMsgActions(m, false);
+
+        if (!isMine) {
+          const sender = document.createElement('div');
+          sender.className = 'msg-sender';
+          sender.textContent = (m.emoji || '😀') + ' ' + m.nick;
+          bubble.appendChild(sender);
+        }
+
+        if (m.replyTo) {
+          const q = document.createElement('div');
+          q.className = 'msg-reply-quote';
+          q.textContent = (m.replyTo.emoji || '') + ' ' + m.replyTo.nick + ': ' + m.replyTo.text;
+          bubble.appendChild(q);
+        }
+
+        const txt = document.createElement('div');
+        txt.className = 'msg-text';
+        txt.textContent = m.text;
+        bubble.appendChild(txt);
+
+        const meta = document.createElement('div');
+        meta.className = 'msg-meta';
+        meta.textContent = (m.edited ? '• נערך ' : '') + (m.time || '');
+        bubble.appendChild(meta);
+
+        row.appendChild(bubble);
+        row.appendChild(buildReactionsEl(m.reactions, false, m.id));
+        container.appendChild(row);
+      });
+      container.scrollTop = container.scrollHeight;
+    }
+
+    document.getElementById('chatForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('msgInput');
+      const text = input.value.trim();
+      if (!text) return;
+      socket.emit('chat message', { room: 'general', text, replyTo: replyToMsg });
+      input.value = '';
+      cancelReply();
+    });
+
+    function openMsgActions(msg, isPrivate) {
+      selectedMsg = msg;
+      selectedMsgIsPrivate = isPrivate;
+      const isMine = isPrivate ? msg.fromNick === myNick : msg.nick === myNick;
+      const canModify = isMine || isAdmin;
+      document.getElementById('msgReplyActionBtn').classList.toggle('hidden', isPrivate);
+      document.getElementById('msgEditActionBtn').classList.toggle('hidden', !canModify);
+      document.getElementById('msgDeleteActionBtn').classList.toggle('hidden', !canModify);
+      openModal('msgActionModal');
+    }
+
+    function sendReactionFromModal(em) {
+      if (!selectedMsg) return;
+      if (selectedMsgIsPrivate) {
+        socket.emit('toggle private reaction', { dmId: selectedMsg.id, emoji: em });
+      } else {
+        socket.emit('toggle reaction', { msgId: selectedMsg.id, emoji: em });
+      }
+      closeModal('msgActionModal');
+    }
+
+    document.getElementById('msgReplyActionBtn').onclick = () => {
+      if (!selectedMsg) return;
+      replyToMsg = {
+        id: selectedMsg.id,
+        nick: selectedMsg.nick,
+        emoji: selectedMsg.emoji,
+        text: selectedMsg.text.slice(0, 80)
+      };
+      document.getElementById('replyBarText').textContent = 'משיב ל-' + replyToMsg.nick + ': ' + replyToMsg.text;
+      document.getElementById('replyBar').classList.remove('hidden');
+      closeModal('msgActionModal');
+      document.getElementById('msgInput').focus();
+    };
+
+    function cancelReply() {
+      replyToMsg = null;
+      document.getElementById('replyBar').classList.add('hidden');
+    }
+
+    document.getElementById('msgEditActionBtn').onclick = () => {
+      if (!selectedMsg) return;
+      closeModal('msgActionModal');
+      document.getElementById('editMsgInput').value = selectedMsg.text;
+      openModal('editMsgModal');
+    };
+
+    document.getElementById('saveEditMsgBtn').onclick = () => {
+      const text = document.getElementById('editMsgInput').value.trim();
+      if (!text || !selectedMsg) return;
+      if (selectedMsgIsPrivate) {
+        socket.emit('edit private message', { dmId: selectedMsg.id, text });
+      } else {
+        socket.emit('edit message', { msgId: selectedMsg.id, text });
+      }
+      closeModal('editMsgModal');
+    };
+
+    document.getElementById('msgDeleteActionBtn').onclick = () => {
+      if (!selectedMsg) return;
+      if (selectedMsgIsPrivate) {
+        socket.emit('delete private message', selectedMsg.id);
+      } else {
+        socket.emit('delete message', selectedMsg.id);
+      }
+      closeModal('msgActionModal');
+    };
+
+    // שינוי כינוי
+    document.getElementById('openRenameBtn').onclick = () => {
+      closeMenu();
+      renameEmoji = myEmoji;
+      document.getElementById('renameInput').value = myNick;
+      openModal('renameModal');
+    };
+
+    document.getElementById('saveRenameBtn').onclick = () => {
+      const nick = document.getElementById('renameInput').value.trim();
+      if (!nick) {
+        showToast('יש להזין כינוי תקין');
+        return;
+      }
+      socket.emit('update profile', { nick, emoji: renameEmoji });
+    };
+
+    // עזיבת צ'אט
+    document.getElementById('leaveChatBtn').onclick = () => {
+      if (confirm('לצאת מהצ\'אט?')) {
+        localStorage.removeItem('anonChatProfile');
+        location.reload();
+      }
+    };
+
+    // שיחות פרטיות
+    socket.on('private history', (msgs) => {
+      privateMessages = msgs || [];
+      renderMenuPrivateChats();
+      if (currentPmPeer) renderPmMessages();
+    });
+
+    socket.on('private message', (msg) => {
+      privateMessages.push(msg);
+      renderMenuPrivateChats();
+      if (currentPmPeer && (msg.fromNick === currentPmPeer.nick || msg.toNick === currentPmPeer.nick)) {
+        renderPmMessages();
+      } else if (msg.fromNick !== myNick) {
+        showToast('הודעה פרטית מ-' + msg.fromNick);
+      }
+    });
+
+    socket.on('private message edited', ({ dmId, text, edited }) => {
+      const m = privateMessages.find((x) => x.id === dmId);
+      if (m) { m.text = text; m.edited = edited; }
+      const a = adminDmLogs.find((x) => x.id === dmId);
+      if (a) { a.text = text; a.edited = edited; }
+      if (currentPmPeer || currentAdminSpyPair) renderPmMessages();
+    });
+
+    socket.on('private message deleted', (dmId) => {
+      privateMessages = privateMessages.filter((x) => x.id !== dmId);
+      adminDmLogs = adminDmLogs.filter((x) => x.id !== dmId);
+      if (currentPmPeer || currentAdminSpyPair) renderPmMessages();
+      renderMenuPrivateChats();
+    });
+
+    socket.on('private reaction updated', ({ dmId, reactions }) => {
+      const m = privateMessages.find((x) => x.id === dmId);
+      if (m) m.reactions = reactions;
+      const a = adminDmLogs.find((x) => x.id === dmId);
+      if (a) a.reactions = reactions;
+      if (currentPmPeer || currentAdminSpyPair) renderPmMessages();
+    });
+
+    socket.on('private conversation cleared', ({ userA, userB }) => {
+      privateMessages = privateMessages.filter((m) => {
+        const a = m.fromNick || m.fromName;
+        const b = m.toNick || m.toName;
+        return !((a === userA && b === userB) || (a === userB && b === userA));
+      });
+      renderMenuPrivateChats();
+      if (currentPmPeer && (currentPmPeer.nick === userA || currentPmPeer.nick === userB)) {
+        renderPmMessages();
+      }
+      if (currentAdminSpyPair) {
+        closeModal('pmModal');
+        currentAdminSpyPair = null;
+      }
+    });
+
+    socket.on('user purged', ({ nick }) => {
+      privateMessages = privateMessages.filter((m) => m.fromNick !== nick && m.toNick !== nick);
+      renderMenuPrivateChats();
+      if (currentPmPeer && currentPmPeer.nick === nick) {
+        closeModal('pmModal');
+        currentPmPeer = null;
+      }
+    });
+
+    function getPrivatePeers() {
+      const map = new Map();
+      privateMessages.forEach((m) => {
+        const peerNick = m.fromNick === myNick ? m.toNick : m.fromNick;
+        const peerEmoji = m.fromNick === myNick ? m.toEmoji : m.fromEmoji;
+        if (!peerNick) return;
+        const dirEntry = directory.find((u) => u.nick === peerNick);
+        map.set(peerNick, {
+          nick: peerNick,
+          emoji: (dirEntry && dirEntry.emoji) || peerEmoji || '😀',
+          socketId: dirEntry ? dirEntry.socketId : null,
+          online: dirEntry ? dirEntry.online : false
+        });
+      });
+      return Array.from(map.values());
+    }
+
+    function renderMenuPrivateChats() {
+      const list = document.getElementById('menuPrivateChatsList');
+      const peers = getPrivatePeers();
+      list.innerHTML = '';
+      if (!peers.length) {
+        list.innerHTML = '<div class="participant-row" style="color:var(--muted);cursor:default;">אין שיחות פרטיות פתוחות</div>';
+        return;
+      }
+      peers.forEach((p) => {
+        const row = document.createElement('div');
+        row.className = 'participant-row';
+        row.textContent = p.emoji + ' ' + p.nick;
+        row.onclick = () => {
+          closeMenu();
+          openPrivateChat(p);
+        };
+        list.appendChild(row);
+      });
+    }
+
+    function openPrivateChat(peer) {
+      currentAdminSpyPair = null;
+      currentPmPeer = peer;
+      document.getElementById('pmTitle').textContent = 'שיחה עם ' + peer.emoji + ' ' + peer.nick;
+      document.getElementById('adminSpyBanner').classList.add('hidden');
+      document.getElementById('pmForm').classList.remove('hidden');
+      renderPmMessages();
+      openModal('pmModal');
+    }
+
+    function renderPmMessages() {
+      const container = document.getElementById('pmMessages');
+      container.innerHTML = '';
+      const list = currentAdminSpyPair
+        ? adminDmLogs.filter((m) => {
+            const a = m.fromNick || m.fromName;
+            const b = m.toNick || m.toName;
+            return (a === currentAdminSpyPair.userA && b === currentAdminSpyPair.userB) ||
+                   (a === currentAdminSpyPair.userB && b === currentAdminSpyPair.userA);
+          })
+        : privateMessages.filter((m) => {
+            return m.fromNick === currentPmPeer.nick || m.toNick === currentPmPeer.nick;
+          });
+
+      if (!list.length) {
+        container.innerHTML = '<div style="text-align:center;color:var(--muted);margin:auto;">אין הודעות בשיחה זו</div>';
+        return;
+      }
+
+      list.forEach((m) => {
+        const isMine = !currentAdminSpyPair && m.fromNick === myNick;
+        const row = document.createElement('div');
+        row.className = 'msg-row' + (isMine ? ' mine' : '');
+        const bubble = document.createElement('div');
+        bubble.className = 'msg-bubble';
+        bubble.onclick = () => { if (!currentAdminSpyPair) openMsgActions(m, true); };
+
+        const sender = document.createElement('div');
+        sender.className = 'msg-sender';
+        sender.textContent = (m.fromEmoji || '😀') + ' ' + m.fromNick;
+        bubble.appendChild(sender);
+
+        const txt = document.createElement('div');
+        txt.className = 'msg-text';
+        txt.textContent = m.text;
+        bubble.appendChild(txt);
+
+        const meta = document.createElement('div');
+        meta.className = 'msg-meta';
+        meta.textContent = (m.edited ? '• נערך ' : '') + (m.time || '');
+        bubble.appendChild(meta);
+
+        row.appendChild(bubble);
+        row.appendChild(buildReactionsEl(m.reactions, true, m.id));
+        container.appendChild(row);
+      });
+      container.scrollTop = container.scrollHeight;
+    }
+
+    document.getElementById('pmForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!currentPmPeer) return;
+      const input = document.getElementById('pmInput');
+      const text = input.value.trim();
+      if (!text) return;
+      const dirEntry = directory.find((u) => u.nick === currentPmPeer.nick && u.online);
+      if (!dirEntry || !dirEntry.socketId) {
+        showToast('המשתמש לא מחובר כרגע');
+        return;
+      }
+      socket.emit('private message', { targetId: dirEntry.socketId, text });
+      input.value = '';
+    });
+
+    document.getElementById('deleteCurrentPmBtn').onclick = () => {
+      if (currentAdminSpyPair) {
+        if (confirm('למחוק את השיחה הפרטית הזו?')) {
+          socket.emit('admin clear private chats', currentAdminSpyPair);
+        }
+      } else if (currentPmPeer) {
+        if (confirm('למחוק את השיחה עם ' + currentPmPeer.nick + '?')) {
+          socket.emit('delete private conversation', { peerNick: currentPmPeer.nick });
+          closeModal('pmModal');
+          currentPmPeer = null;
+        }
+      }
+    };
+
+    // דיווחים
+    function openReportModal(preselectId) {
+      const sel = document.getElementById('reportTargetSelect');
+      sel.innerHTML = '';
+      directory.filter((u) => u.online && u.nick !== myNick).forEach((u) => {
+        const opt = document.createElement('option');
+        opt.value = u.socketId;
+        opt.textContent = u.emoji + ' ' + u.nick;
+        if (preselectId && u.socketId === preselectId) opt.selected = true;
+        sel.appendChild(opt);
+      });
+      document.getElementById('reportReasonInput').value = '';
+      openModal('reportModal');
+    }
+
+    document.getElementById('openReportMenuBtn').onclick = () => {
+      closeMenu();
+      openReportModal();
+    };
+
+    document.getElementById('sendReportBtn').onclick = () => {
+      const targetId = document.getElementById('reportTargetSelect').value;
+      const reason = document.getElementById('reportReasonInput').value.trim();
+      if (!targetId) {
+        showToast('אין משתמשים מחוברים לדיווח');
+        return;
+      }
+      socket.emit('report user', { targetId, reason });
+      closeModal('reportModal');
+      showToast('הדיווח נשלח למנהלים');
+    };
+
+    socket.on('report resolved', (data) => {
+      showToast(data.message || 'הדיווח שלך טופל');
+    });
+
+    // מצב מנהל
+    function promptAdminLogin() {
+      if (isAdmin) {
+        socket.emit('admin logout');
+      } else {
+        const code = prompt('הכנס קוד מנהל:');
+        if (code !== null) socket.emit('admin login', code);
+      }
+    }
+
+    document.getElementById('headerTitle').addEventListener('dblclick', promptAdminLogin);
+    document.getElementById('adminModeBtn').onclick = () => {
+      closeMenu();
+      promptAdminLogin();
+    };
+
+    socket.on('admin status', (data) => {
+      isAdmin = !!data.isAdmin;
+      document.getElementById('adminReportsHeaderBtn').classList.toggle('hidden', !isAdmin);
+      document.getElementById('adminReportsMenuBtn').classList.toggle('hidden', !isAdmin);
+      document.getElementById('adminDmsMenuBtn').classList.toggle('hidden', !isAdmin);
+      document.getElementById('adminClearPublicBtn').classList.toggle('hidden', !isAdmin);
+      document.getElementById('adminModeBtn').textContent = isAdmin ? '🔓 צא ממצב מנהל' : '🔐 מצב מנהל (קוד)';
+      showToast(isAdmin ? 'מצב מנהל פעיל' : 'יצאת ממצב מנהל');
+    });
+
+    socket.on('reports list', (list) => {
+      reports = list || [];
+      document.getElementById('menuReportsCount').textContent = reports.length;
+      document.getElementById('adminReportsHeaderBtn').textContent = '📋 דיווחים (' + reports.length + ')';
+      renderReportsList();
+    });
+
+    function renderReportsList() {
+      const box = document.getElementById('reportsListContainer');
+      box.innerHTML = '';
+      if (!reports.length) {
+        box.innerHTML = '<div style="color:var(--muted);text-align:center;">אין דיווחים פתוחים</div>';
+        return;
+      }
+      reports.forEach((r) => {
+        const card = document.createElement('div');
+        card.className = 'participant-row';
+        card.style.flexDirection = 'column';
+        card.style.alignItems = 'stretch';
+        card.style.cursor = 'default';
+        card.innerHTML = '<div><b>מאת:</b> ' + r.reporterName + ' | <b>על:</b> ' + r.targetName + '</div>' +
+          '<div style="font-size:13px;color:var(--muted);">' + (r.reason || 'ללא פירוט') + ' (' + r.time + ')</div>';
+        const actions = document.createElement('div');
+        actions.className = 'modal-actions';
+        const doneBtn = document.createElement('button');
+        doneBtn.className = 'btn';
+        doneBtn.textContent = 'סמן כטופל';
+        doneBtn.onclick = () => socket.emit('resolve report', r.id);
+        const kickBtn = document.createElement('button');
+        kickBtn.className = 'btn btn-danger';
+        kickBtn.textContent = 'חסום';
+        kickBtn.onclick = () => socket.emit('admin kick', r.targetSocketId);
+        actions.appendChild(doneBtn);
+        actions.appendChild(kickBtn);
+        card.appendChild(actions);
+        box.appendChild(card);
+      });
+    }
+
+    document.getElementById('adminReportsHeaderBtn').onclick = () => openModal('reportsListModal');
+    document.getElementById('adminReportsMenuBtn').onclick = () => {
+      closeMenu();
+      openModal('reportsListModal');
+    };
+
+    document.getElementById('adminClearPublicBtn').onclick = () => {
+      if (confirm('למחוק את כל ההודעות בצ\'אט הקבוצתי?')) {
+        socket.emit('admin clear public chat');
+        closeMenu();
+      }
+    };
+
+    socket.on('admin dm history', (logs) => {
+      adminDmLogs = logs || [];
+      renderAdminDmsList();
+      if (currentAdminSpyPair) renderPmMessages();
+    });
+
+    socket.on('admin dm log', (payload) => {
+      adminDmLogs.push(payload);
+      renderAdminDmsList();
+      if (currentAdminSpyPair) renderPmMessages();
+    });
+
+    document.getElementById('adminDmsMenuBtn').onclick = () => {
+      closeMenu();
+      renderAdminDmsList();
+      openModal('adminDmsModal');
+    };
+
+    function renderAdminDmsList() {
+      const box = document.getElementById('adminDmsList');
+      box.innerHTML = '';
+      const pairs = new Map();
+      adminDmLogs.forEach((m) => {
+        const a = m.fromNick || m.fromName;
+        const b = m.toNick || m.toName;
+        const key = [a, b].sort().join('||');
+        if (!pairs.has(key)) pairs.set(key, { userA: a, userB: b });
+      });
+      if (!pairs.size) {
+        box.innerHTML = '<div style="color:var(--muted);text-align:center;">אין שיחות פרטיות</div>';
+        return;
+      }
+      pairs.forEach((pair) => {
+        const row = document.createElement('div');
+        row.className = 'participant-row';
+        row.textContent = pair.userA + ' ↔ ' + pair.userB;
+        row.onclick = () => {
+          closeModal('adminDmsModal');
+          currentPmPeer = null;
+          currentAdminSpyPair = pair;
+          document.getElementById('pmTitle').textContent = pair.userA + ' ↔ ' + pair.userB;
+          document.getElementById('adminSpyBanner').classList.remove('hidden');
+          document.getElementById('pmForm').classList.add('hidden');
+          renderPmMessages();
+          openModal('pmModal');
+        };
+        box.appendChild(row);
+      });
+    }
+  </script>
+</body>
+</html>
