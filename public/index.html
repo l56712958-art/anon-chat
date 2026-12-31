@@ -1393,10 +1393,11 @@
       showToast('ההיסטוריה בקבוצה הראשית נמחקה');
     });
 
-    function buildReactionsEl(reactions, isPrivate, id) {
+    function buildReactionsEl(reactions, isPrivate, id, ownerNick) {
       const wrap = document.createElement('div');
       wrap.className = 'msg-reactions';
       if (!reactions) return wrap;
+      const canSeeReactors = ownerNick === myNick;
       const groups = {};
       Object.entries(reactions).forEach(([userNick, em]) => {
         if (!groups[em]) groups[em] = [];
@@ -1406,10 +1407,14 @@
         const pill = document.createElement('span');
         pill.className = 'reaction-pill';
         pill.textContent = em + (usersList.length > 1 ? ' ' + usersList.length : '');
-        pill.title = 'מאת: ' + usersList.join(', ');
+        if (canSeeReactors) {
+          pill.title = 'מאת: ' + usersList.join(', ');
+        }
         pill.onclick = (e) => {
           e.stopPropagation();
-          showToast(em + ' מאת: ' + usersList.join(', '));
+          if (canSeeReactors) {
+            showToast(em + ' מאת: ' + usersList.join(', '));
+          }
           if (isPrivate) {
             socket.emit('toggle private reaction', { dmId: id, emoji: em });
           } else {
@@ -1474,7 +1479,7 @@
         bubble.appendChild(meta);
 
         row.appendChild(bubble);
-        row.appendChild(buildReactionsEl(m.reactions, false, m.id));
+        row.appendChild(buildReactionsEl(m.reactions, false, m.id, m.nick));
         container.appendChild(row);
       });
       if (shouldStick) {
