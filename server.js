@@ -15,6 +15,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 const users = new Map();
 const knownUsers = new Map(); // כל המשתמשים שנכנסו לצ'אט (כולל lastSeen)
+const pendingDisconnects = new Map(); // השהיה קצרה לניתוק ברענון (nickLower -> timeout)
 const bannedNicks = new Set(); // כינויים חסומים לצמיתות
 const admins = new Set();
 const reports = [];
@@ -89,6 +90,12 @@ function purgeUserData(nick, socketId = null) {
   const targetLower = nick.toLowerCase();
   knownUsers.delete(targetLower);
 
+  const pendingTimer = pendingDisconnects.get(targetLower);
+  if (pendingTimer) {
+    clearTimeout(pendingTimer);
+    pendingDisconnects.delete(targetLower);
+  }
+
   for (let i = adminDmLogs.length - 1; i >= 0; i--) {
     const m = adminDmLogs[i];
     const a = m.fromNick || m.fromName;
@@ -127,7 +134,8 @@ io.on('connection', (socket) => {
       socket.emit('join error', 'יש להזין כינוי לפני הכניסה לצ׳אט.');
       return;
     }
-    if (bannedNicks.has(cleanNick.toLowerCase())) {
+    const nickLower = cleanNick.toLowerCase();
+    if (bannedNicks.has(nickLower)) {
       socket.emit('join error', 'הכינוי הזה חסום לצמיתות מהצ׳אט.');
       return;
     }
@@ -135,6 +143,20 @@ io.on('connection', (socket) => {
       socket.emit('join error', 'אתה כבר מחובר לצ׳אט.');
       return;
     }
+
+    // אם המשתמש היה בהשהיית רענון קצרה, מבטלים את הניתוק הישן ומחברים את הסוקט החדש
+    const pendingTimer = pendingDisconnects.get(nickLower);
+    if (pendingTimer) {
+      clearTimeout(pendingTimer);
+      pendingDisconnects.delete(nickLower);
+      for (const [oldId, oldUser] of users.entries()) {
+        if (oldUser.nick.toLowerCase() === nickLower) {
+          users.delete(oldId);
+          admins.delete(oldId);
+        }
+      }
+    }
+
     if (isNickTaken(cleanNick, socket.id)) {
       socket.emit('join error', 'הכינוי "' + cleanNick + '" כבר תפוס. בחר כינוי אחר.');
       return;
@@ -142,7 +164,7 @@ io.on('connection', (socket) => {
 
     const cleanEmoji = emoji || '😀';
     users.set(socket.id, { nick: cleanNick, emoji: cleanEmoji, room: 'general', online: true });
-    knownUsers.set(cleanNick.toLowerCase(), { nick: cleanNick, emoji: cleanEmoji, lastSeen: getIsraelTime() });
+    knownUsers.set(nickLower, { nick: cleanNick, emoji: cleanEmoji, lastSeen: getIsraelTime() });
     socket.join('general');
 
     socket.emit('join success', { nick: cleanNick, emoji: cleanEmoji });
@@ -439,13 +461,37 @@ io.on('connection', (socket) => {
   socket.on('disconnect', () => {
     const user = users.get(socket.id);
     if (user) {
-      knownUsers.set(user.nick.toLowerCase(), {
+      const nickLower = user.nick.toLowerCase();
+      const wasAdmin = admins.has(socket.id);
+      const snapshot = { nick: user.nick, emoji: user.emoji, wasAdmin };
+
+      knownUsers.set(nickLower, {
         nick: user.nick,
         emoji: user.emoji,
         lastSeen: getIsraelTime()
       });
       users.delete(socket.id);
       admins.delete(socket.id);
+
+      const existingTimer = pendingDisconnects.get(nickLower);
+      if (existingTimer) clearTimeout(existingTimer);
+
+      const timer = setTimeout(() => {
+        pendingDisconnects.delete(nickLower);
+        const stillOnline = Array.from(users.values()).some(
+          (u) => u.nick.toLowerCase() === nickLower
+        );
+        if (!stillOnline) {
+          knownUsers.set(nickLower, {
+            nick: snapshot.nick,
+            emoji: snapshot.emoji,
+            lastSeen: getIsraelTime()
+          });
+          broadcastStats();
+        }
+      }, 4500);
+
+      pendingDisconnects.set(nickLower, timer);
       broadcastStats();
     }
   });
