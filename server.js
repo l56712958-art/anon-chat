@@ -72,7 +72,7 @@ io.on('connection', (socket) => {
       room: room || 'general',
       text: text.trim().slice(0, 500),
       replyTo: cleanReply,
-      time: new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })
+      time: new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' })
     };
     io.to(msg.room).emit('chat message', msg);
   });
@@ -87,7 +87,7 @@ io.on('connection', (socket) => {
       toId: targetId,
       toName: recipient ? (recipient.emoji + ' ' + recipient.nick) : targetId,
       text: text.trim().slice(0, 500),
-      time: new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })
+      time: new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' })
     };
     io.to(targetId).emit('private message', payload);
     socket.emit('private message', payload);
