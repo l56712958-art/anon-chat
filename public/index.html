@@ -1773,6 +1773,35 @@
       if (currentPmPeer || currentAdminSpyPair) renderPmMessages();
     });
 
+    socket.on('private message', (msg) => {
+      if (!privateMessages.some((x) => x.id === msg.id)) {
+        privateMessages.push(msg);
+      }
+      renderMenuPrivateChats();
+
+      const isCurrentConversation =
+        currentPmPeer &&
+        (msg.fromNick === currentPmPeer.nick || msg.toNick === currentPmPeer.nick);
+
+      if (isCurrentConversation) {
+        renderPmMessages();
+      } else if (msg.fromNick !== myNick) {
+        showToast('💬 הודעה פרטית מ-' + (msg.fromEmoji || '') + ' ' + msg.fromNick + ': ' + msg.text);
+      }
+
+      if (msg.fromNick !== myNick) {
+        sendPhoneNotification('הודעה פרטית מ-' + msg.fromNick, msg.text);
+      }
+    });
+
+    socket.on('admin dm log', (dm) => {
+      if (!adminDmLogs.some((x) => x.id === dm.id)) {
+        adminDmLogs.push(dm);
+      }
+      renderAdminDmsList();
+      if (currentAdminSpyPair) renderPmMessages();
+    });
+
     socket.on('private reaction updated', ({ dmId, reactions }) => {
       const m = privateMessages.find((x) => x.id === dmId);
       if (m) m.reactions = reactions;
