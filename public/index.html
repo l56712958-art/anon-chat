@@ -55,8 +55,9 @@
       display: none !important;
     }
 
-    /* מסך כניסה */
-    #loginScreen {
+    /* מסך כניסה ותנאי שימוש */
+    #loginScreen,
+    #termsScreen {
       position: fixed;
       inset: 0;
       background: var(--bg);
@@ -66,6 +67,10 @@
       justify-content: center;
       padding: 16px;
       overflow-y: auto;
+    }
+
+    #termsScreen {
+      z-index: 105;
     }
 
     .login-card {
@@ -88,6 +93,62 @@
       margin: 0 0 18px;
       color: var(--muted);
       font-size: 14px;
+    }
+
+    .terms-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      text-align: right;
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--text);
+      max-height: 220px;
+      overflow-y: auto;
+      margin-bottom: 14px;
+    }
+
+    .terms-box ul {
+      margin: 0;
+      padding-right: 18px;
+    }
+
+    .terms-box li {
+      margin-bottom: 8px;
+    }
+
+    .terms-box li:last-child {
+      margin-bottom: 0;
+    }
+
+    .terms-check-label {
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 10px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 12px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-bottom: 14px;
+      text-align: right;
+    }
+
+    .terms-check-label input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--primary);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
     }
 
     .typing-indicator {
@@ -237,7 +298,7 @@
       transition: 0.15s;
     }
 
-    .btn:hover {
+    .btn:hover:not(:disabled) {
       background: var(--primary-hover);
     }
 
@@ -792,6 +853,29 @@
     </div>
   </div>
 
+  <!-- מסך תנאי שימוש -->
+  <div id="termsScreen" class="hidden">
+    <div class="login-card">
+      <h1>תנאי שימוש בצ'אט</h1>
+      <p>לפני הכניסה, אנא קרא ואשר את כללי הצ'אט</p>
+      <div class="terms-box">
+        <ul>
+          <li>יש לשמור על שיח מכבד, ללא קללות, הטרדות, איומים או בריונות.</li>
+          <li>אין לשתף פרטים אישיים (טלפון, כתובת, סיסמאות או מידע מזהה).</li>
+          <li>אין לפרסם ספאם, קישורים זדוניים או תוכן פוגעני ולא חוקי.</li>
+          <li>הצ'אט אנונימי, אך המנהלים רשאים למחוק הודעות ולחסום משתמשים שיפרו את הכללים.</li>
+          <li>ניתן לדווח על התנהגות פוגענית בכל רגע דרך התפריט או בלחיצה על משתמש.</li>
+        </ul>
+      </div>
+      <label class="terms-check-label" for="termsCheckbox">
+        <input id="termsCheckbox" type="checkbox" />
+        <span>קראתי ואני מסכים/ה לתנאי השימוש</span>
+      </label>
+      <button id="acceptTermsBtn" class="btn btn-block" disabled>אישור וכניסה לצ'אט</button>
+      <button id="backToLoginBtn" class="btn btn-secondary btn-block" style="margin-top:8px;">חזור לבחירת כינוי</button>
+    </div>
+  </div>
+
   <!-- כותרת עליונה -->
   <header>
     <div class="header-right">
@@ -1064,7 +1148,6 @@
   <script>
     const socket = io();
 
-    // מזהה ייחודי לדפדפן כדי שהשרת יזהה רענון שלך ויבדיל בינך לבין משתמש אחר
     let clientId = localStorage.getItem('anonChatClientId');
     if (!clientId) {
       clientId = 'cid-' + Math.random().toString(36).slice(2, 10) + '-' + Date.now().toString(36);
@@ -1079,30 +1162,10 @@
     };
 
     const STICKER_MAP = {
-      lol: '😂',
-      heart: '❤️',
-      thumbsup: '👍',
-      fire: '🔥',
-      wow: '😮',
-      clap: '👏',
-      love: '😍',
-      cry: '😭',
-      angry: '😡',
-      party: '🥳',
-      thinking: '🤔',
-      sleep: '😴',
-      mindblown: '🤯',
-      cool: '😎',
-      kiss: '😘',
-      pray: '🙏',
-      ok: '👌',
-      hundred: '💯',
-      rocket: '🚀',
-      sparkles: '✨',
-      poop: '💩',
-      ghost: '👻',
-      alien: '👽',
-      crown: '👑'
+      lol: '😂', heart: '❤️', thumbsup: '👍', fire: '🔥', wow: '😮', clap: '👏',
+      love: '😍', cry: '😭', angry: '😡', party: '🥳', thinking: '🤔', sleep: '😴',
+      mindblown: '🤯', cool: '😎', kiss: '😘', pray: '🙏', ok: '👌', hundred: '💯',
+      rocket: '🚀', sparkles: '✨', poop: '💩', ghost: '👻', alien: '👽', crown: '👑'
     };
 
     let myNick = '';
@@ -1304,18 +1367,52 @@
       document.getElementById('msgReactionPicker').classList.toggle('hidden');
     }
 
-    function joinChatWithProfile() {
+    const termsScreen = document.getElementById('termsScreen');
+    const termsCheckbox = document.getElementById('termsCheckbox');
+    const acceptTermsBtn = document.getElementById('acceptTermsBtn');
+    const backToLoginBtn = document.getElementById('backToLoginBtn');
+    let pendingNick = '';
+
+    termsCheckbox.addEventListener('change', () => {
+      acceptTermsBtn.disabled = !termsCheckbox.checked;
+    });
+
+    function showTermsBeforeJoin() {
       const nickVal = document.getElementById('nickInput').value.trim();
       if (!nickVal) { showToast('יש להזין כינוי לפני הכניסה'); return; }
-      myNick = nickVal;
+      pendingNick = nickVal;
+      termsCheckbox.checked = false;
+      acceptTermsBtn.disabled = true;
+      document.getElementById('loginScreen').classList.add('hidden');
+      termsScreen.classList.remove('hidden');
+    }
+
+    function completeJoinAfterTerms() {
+      if (!termsCheckbox.checked) {
+        showToast('יש לסמן את תיבת האישור כדי להמשיך');
+        return;
+      }
+      myNick = pendingNick || document.getElementById('nickInput').value.trim();
+      if (!myNick) {
+        termsScreen.classList.add('hidden');
+        document.getElementById('loginScreen').classList.remove('hidden');
+        showToast('יש להזין כינוי לפני הכניסה');
+        return;
+      }
       localStorage.setItem('anonChatProfile', JSON.stringify({ nick: myNick, emoji: myEmoji }));
+      termsScreen.classList.add('hidden');
       document.getElementById('loginScreen').classList.add('hidden');
       socket.emit('join chat', { nick: myNick, emoji: myEmoji, clientId });
     }
 
-    document.getElementById('joinBtn').onclick = joinChatWithProfile;
+    document.getElementById('joinBtn').onclick = showTermsBeforeJoin;
+    acceptTermsBtn.onclick = completeJoinAfterTerms;
+    backToLoginBtn.onclick = () => {
+      termsScreen.classList.add('hidden');
+      document.getElementById('loginScreen').classList.remove('hidden');
+    };
     document.getElementById('nickInput').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') joinChatWithProfile();
+      if (e.key === 'Enter') showTermsBeforeJoin();
     });
 
     document.getElementById('openMenuBtn').onclick = openMenu;
@@ -1368,6 +1465,7 @@
       loadLastReadMsgId();
       localStorage.setItem('anonChatProfile', JSON.stringify({ nick, emoji }));
       document.getElementById('loginScreen').classList.add('hidden');
+      termsScreen.classList.add('hidden');
       document.getElementById('menuAvatar').textContent = emoji;
       document.getElementById('menuNick').textContent = nick;
       renderMenuParticipants();
@@ -1378,8 +1476,10 @@
       const hasSaved = Boolean(localStorage.getItem('anonChatProfile'));
       if (typeof msg === 'string' && msg.includes('חוסם')) {
         localStorage.removeItem('anonChatProfile');
+        termsScreen.classList.add('hidden');
         document.getElementById('loginScreen').classList.remove('hidden');
       } else if (!hasSaved) {
+        termsScreen.classList.add('hidden');
         document.getElementById('loginScreen').classList.remove('hidden');
       }
     });
@@ -1673,7 +1773,6 @@
       updateScrollButtonUI();
     }
 
-    // סטיקרים
     const stickerBar = document.getElementById('stickerBar');
     document.getElementById('toggleStickerBtn').onclick = () => {
       stickerBar.classList.toggle('hidden');
@@ -1802,7 +1901,6 @@
       document.getElementById('loginScreen').classList.remove('hidden');
     });
 
-    // הודעות פרטיות
     socket.on('private history', (msgs) => {
       privateMessages = msgs || [];
       renderMenuPrivateChats();
