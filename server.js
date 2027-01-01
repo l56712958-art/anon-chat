@@ -764,6 +764,31 @@ io.on('connection', (socket) => {
     });
   });
 
+  // קבלת דיווח חדש ממשתמש ושליחה לכל המנהלים המחוברים
+  socket.on('report user', ({ targetId, reason }) => {
+    const reporter = users.get(socket.id);
+    if (!reporter || !targetId) return;
+
+    const target = users.get(targetId);
+    if (!target) return;
+
+    const report = {
+      id: 'rep-' + reportSeq++,
+      reporterSocketId: socket.id,
+      reporterName: reporter.emoji + ' ' + reporter.nick,
+      targetSocketId: targetId,
+      targetNick: target.nick,
+      targetName: target.emoji + ' ' + target.nick,
+      reason: (reason || '').trim().slice(0, 300),
+      time: getIsraelTime()
+    };
+
+    reports.push(report);
+    admins.forEach((adminId) => {
+      io.to(adminId).emit('reports list', reports);
+    });
+  });
+
   socket.on('disconnect', () => {
     const user = users.get(socket.id);
     if (user) {
