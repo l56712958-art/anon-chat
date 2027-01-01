@@ -200,6 +200,18 @@ async function clearPublicMessagesInDb() {
   }
 }
 
+/**
+ * מחיקת כל ההודעות הציבוריות של משתמש מסוים מ-PostgreSQL.
+ */
+async function deleteUserMessagesFromDb(nick) {
+  if (!pool || !nick) return;
+  try {
+    await pool.query(`DELETE FROM public_messages WHERE LOWER(nick) = LOWER($1)`, [nick]);
+  } catch (err) {
+    console.error('Failed to delete user messages from DB:', err.message);
+  }
+}
+
 function getDirectory() {
   const allEntries = [];
   const seenNicks = new Set();
@@ -269,21 +281,32 @@ function purgeUserData(nick, socketId = null) {
     pendingDisconnects.delete(targetLower);
   }
 
+  // מחיקת כל ההודעות של המשתמש מהקבוצה הראשית (זיכרון + DB)
+  for (let i = publicMessages.length - 1; i >= 0; i--) {
+    if ((publicMessages[i].nick || '').toLowerCase() === targetLower) {
+      publicMessages.splice(i, 1);
+    }
+  }
+  deleteUserMessagesFromDb(nick);
+
+  // מחיקת כל ההודעות הפרטיות של המשתמש
   for (let i = adminDmLogs.length - 1; i >= 0; i--) {
     const m = adminDmLogs[i];
-    const a = m.fromNick || m.fromName;
-    const b = m.toNick || m.toName;
-    if (a === nick || b === nick) {
+    const a = (m.fromNick || m.fromName || '').toLowerCase();
+    const b = (m.toNick || m.toName || '').toLowerCase();
+    if (a === targetLower || b === targetLower) {
       adminDmLogs.splice(i, 1);
     }
   }
 
+  // מחיקת המשתמש וכל ההודעות שלו מהקבוצות המותאמות
   for (const [groupId, group] of customGroups.entries()) {
-    if (group.members.includes(nick)) {
-      group.members = group.members.filter((m) => m !== nick);
-      if (group.members.length === 0) {
-        customGroups.delete(groupId);
-      }
+    group.members = group.members.filter((m) => m.toLowerCase() !== targetLower);
+    if (Array.isArray(group.messages)) {
+      group.messages = group.messages.filter((m) => (m.nick || '').toLowerCase() !== targetLower);
+    }
+    if (group.members.length === 0) {
+      customGroups.delete(groupId);
     }
   }
 
@@ -654,43 +677,43 @@ io.on('connection', (socket) => {
     if (!admins.has(socket.id)) return;
     const userA = payload && payload.userA;
     const userB = payload && payload.userB;
-    if (userA && userB) {
-      const removedIds = [];
-      for (let i = adminDmLogs.length - 1; i >= 0; i--) {
-        const m = adminDmLogs[i];
-        const a = m.fromNick || m.fromName;
-        const b = m.toNick || m.toName;
-        const match = (a === userA && b === userB) || (a === userB && b === userA);
-        if (match) {
-          removedIds.push(m.id);
-          adminDmLogs.splice(i, 1);
+  socket.on('admin kick', (payload) => {
+    if (!admins.has(socket.id)) return;
+
+    const targetId = typeof payload === 'string' ? payload : (payload && payload.socketId) || null;
+    const requestedNick = typeof payload === 'object' && payload ? (payload.nick || '').trim() : null;
+
+    let targetUser = targetId ? users.get(targetId) : null;
+    let resolvedSocketId = targetId && users.has(targetId) ? targetId : null;
+
+    if (!targetUser && requestedNick) {
+      const nickLower = requestedNick.toLowerCase();
+      for (const [sid, u] of users.entries()) {
+        if ((u.nick || '').toLowerCase() === nickLower) {
+          targetUser = u;
+          resolvedSocketId = sid;
+          break;
         }
       }
-      io.emit('private conversation cleared', { userA, userB, removedIds });
-    }
-  });
-
-  socket.on('admin kick', (targetId) => {
-    if (!admins.has(socket.id)) return;
-    const targetUser = users.get(targetId);
-    const targetNick = targetUser ? targetUser.nick : null;
-    const targetSocket = io.sockets.sockets.get(targetId);
-
-    if (targetNick) {
-      bannedNicks.add(targetNick.toLowerCase());
-      purgeUserData(targetNick, targetId);
     }
 
-    if (targetSocket) {
-      targetSocket.emit('kicked', 'נחסמת לצמיתות מהצ׳אט על ידי מנהל.');
-      targetSocket.disconnect(true);
+    const targetNick = (targetUser && targetUser.nick) || requestedNick || null;
+    if (!targetNick) return;
+
+    bannedNicks.add(targetNick.toLowerCase());
+    purgeUserData(targetNick, resolvedSocketId);
+
+    if (resolvedSocketId) {
+      const targetSocket = io.sockets.sockets.get(resolvedSocketId);
+      if (targetSocket) {
+        targetSocket.emit('kicked', 'נחסמת לצמיתות מהצ׳אט על ידי מנהל.');
+        targetSocket.disconnect(true);
+      }
+      users.delete(resolvedSocketId);
+      admins.delete(resolvedSocketId);
     }
 
-    if (targetUser) {
-      users.delete(targetId);
-      admins.delete(targetId);
-      broadcastStats();
-    }
+    broadcastStats();
   });
 
   socket.on('resolve report', (reportId) => {
