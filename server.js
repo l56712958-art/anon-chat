@@ -258,12 +258,16 @@ function getIsraelTime() {
   });
 }
 
-function isNickTaken(nick, excludeSocketId = null) {
+function isNickTaken(nick, excludeSocketId = null, clientId = null) {
   const target = (nick || '').trim().toLowerCase();
   if (!target) return false;
   for (const [socketId, u] of users.entries()) {
     if (excludeSocketId && socketId === excludeSocketId) continue;
     if ((u.nick || '').trim().toLowerCase() === target) {
+      // אם זה אותו דפדפן (clientId זהה), זה רענון לגיטימי ולא כינוי תפוס
+      if (clientId && u.clientId && u.clientId === clientId) {
+        return false;
+      }
       return true;
     }
   }
@@ -323,8 +327,9 @@ io.on('connection', (socket) => {
     directory: getDirectory()
   });
 
-  socket.on('join chat', ({ nick, emoji }) => {
+  socket.on('join chat', ({ nick, emoji, clientId }) => {
     const cleanNick = (nick || '').trim().slice(0, 20);
+    const cleanClientId = (clientId || '').trim().slice(0, 80) || null;
 
     if (!cleanNick) {
       socket.emit('join error', 'יש להזין כינוי לפני הכניסה לצ׳אט.');
@@ -347,13 +352,29 @@ io.on('connection', (socket) => {
       pendingDisconnects.delete(nickLower);
     }
 
-    if (isNickTaken(cleanNick, socket.id)) {
+    // אם יש סוקט ישן מאותו דפדפן (clientId זהה) - מחליפים אותו בשקט
+    if (cleanClientId) {
+      for (const [oldId, oldUser] of users.entries()) {
+        if (oldUser.nick.toLowerCase() === nickLower && oldUser.clientId === cleanClientId) {
+          users.delete(oldId);
+          admins.delete(oldId);
+        }
+      }
+    }
+
+    if (isNickTaken(cleanNick, socket.id, cleanClientId)) {
       socket.emit('join error', 'הכינוי "' + cleanNick + '" כבר תפוס. בחר כינוי אחר.');
       return;
     }
 
     const cleanEmoji = emoji || '😀';
-    users.set(socket.id, { nick: cleanNick, emoji: cleanEmoji, room: 'general', online: true });
+    users.set(socket.id, {
+      nick: cleanNick,
+      emoji: cleanEmoji,
+      room: 'general',
+      online: true,
+      clientId: cleanClientId
+    });
     knownUsers.set(nickLower, { nick: cleanNick, emoji: cleanEmoji, lastSeen: getIsraelTime() });
     socket.join('general');
 
