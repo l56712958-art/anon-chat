@@ -1293,7 +1293,10 @@
     function joinChatWithProfile() {
       const nickVal = document.getElementById('nickInput').value.trim();
       if (!nickVal) { showToast('יש להזין כינוי לפני הכניסה'); return; }
-      socket.emit('join chat', { nick: nickVal, emoji: myEmoji });
+      myNick = nickVal;
+      localStorage.setItem('anonChatProfile', JSON.stringify({ nick: myNick, emoji: myEmoji }));
+      document.getElementById('loginScreen').classList.add('hidden');
+      socket.emit('join chat', { nick: myNick, emoji: myEmoji });
     }
 
     document.getElementById('joinBtn').onclick = joinChatWithProfile;
@@ -1303,6 +1306,8 @@
 
     document.getElementById('openMenuBtn').onclick = openMenu;
     document.getElementById('onlineBtn').onclick = openMenu;
+
+    let isExplicitLeave = false;
 
     const saved = localStorage.getItem('anonChatProfile');
     if (saved) {
@@ -1314,6 +1319,8 @@
           loadLastReadMsgId();
           document.getElementById('loginEmojiPreview').textContent = myEmoji;
           document.getElementById('nickInput').value = p.nick;
+          document.getElementById('menuAvatar').textContent = myEmoji;
+          document.getElementById('menuNick').textContent = myNick;
           document.getElementById('loginScreen').classList.add('hidden');
           socket.emit('join chat', { nick: p.nick, emoji: myEmoji });
         }
@@ -1327,7 +1334,7 @@
     });
 
     socket.on('connect', () => {
-      if (wasDisconnected && myNick) {
+      if (wasDisconnected && myNick && !isExplicitLeave) {
         wasDisconnected = false;
         socket.emit('join chat', { nick: myNick, emoji: myEmoji });
         showToast('התחברת מחדש!');
@@ -1335,6 +1342,7 @@
     });
 
     socket.on('join success', ({ nick, emoji }) => {
+      isExplicitLeave = false;
       myNick = nick;
       myEmoji = emoji;
       loadLastReadMsgId();
@@ -1347,7 +1355,13 @@
 
     socket.on('join error', (msg) => {
       showToast(msg);
-      document.getElementById('loginScreen').classList.remove('hidden');
+      const hasSaved = Boolean(localStorage.getItem('anonChatProfile'));
+      if (typeof msg === 'string' && msg.includes('חוסם')) {
+        localStorage.removeItem('anonChatProfile');
+        document.getElementById('loginScreen').classList.remove('hidden');
+      } else if (!hasSaved) {
+        document.getElementById('loginScreen').classList.remove('hidden');
+      }
     });
 
     socket.on('kicked', (msg) => {
@@ -1746,11 +1760,17 @@
     document.getElementById('saveRenameBtn').onclick = () => {
       const nick = document.getElementById('renameInput').value.trim();
       if (!nick) { showToast('יש להזין כינוי תקין'); return; }
-      socket.emit('update profile', { nick, emoji: renameEmoji });
+      myNick = nick;
+      myEmoji = renameEmoji;
+      localStorage.setItem('anonChatProfile', JSON.stringify({ nick: myNick, emoji: myEmoji }));
+      document.getElementById('menuAvatar').textContent = myEmoji;
+      document.getElementById('menuNick').textContent = myNick;
+      socket.emit('update profile', { nick: myNick, emoji: myEmoji });
       closeModal('renameModal');
     };
 
     document.getElementById('leaveChatBtn').onclick = () => {
+      isExplicitLeave = true;
       socket.emit('leave chat');
       localStorage.removeItem('anonChatProfile');
       myNick = '';
@@ -1762,6 +1782,7 @@
     };
 
     socket.on('left chat', () => {
+      isExplicitLeave = true;
       localStorage.removeItem('anonChatProfile');
       document.getElementById('loginScreen').classList.remove('hidden');
     });
