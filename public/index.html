@@ -1389,7 +1389,7 @@
     function openUserAction(u) {
       selectedUser = u;
       document.getElementById('userActionTitle').textContent = (u.emoji || '😀') + ' ' + u.nick;
-      document.getElementById('actionKickBtn').classList.toggle('hidden', !isAdmin || !u.socketId);
+      document.getElementById('actionKickBtn').classList.toggle('hidden', !isAdmin);
       document.getElementById('actionPmBtn').classList.toggle('hidden', !u.online || !u.socketId);
       openModal('userActionModal');
     }
@@ -1408,8 +1408,8 @@
     };
 
     document.getElementById('actionKickBtn').onclick = () => {
-      if (!selectedUser || !selectedUser.socketId) return;
-      socket.emit('admin kick', selectedUser.socketId);
+      if (!selectedUser) return;
+      socket.emit('admin kick', { socketId: selectedUser.socketId || null, nick: selectedUser.nick });
       closeModal('userActionModal');
     };
 
@@ -1826,6 +1826,58 @@
       }
     });
 
+    socket.on('user purged', ({ nick }) => {
+      if (!nick) return;
+      const targetLower = nick.toLowerCase();
+
+      publicMessages = publicMessages.filter((m) => (m.nick || '').toLowerCase() !== targetLower);
+      renderPublicMessages(false);
+
+      privateMessages = privateMessages.filter(
+        (m) => (m.fromNick || '').toLowerCase() !== targetLower && (m.toNick || '').toLowerCase() !== targetLower
+      );
+      adminDmLogs = adminDmLogs.filter(
+        (m) => (m.fromNick || '').toLowerCase() !== targetLower && (m.toNick || '').toLowerCase() !== targetLower
+      );
+      renderMenuPrivateChats();
+      renderAdminDmsList();
+
+      customGroups = customGroups
+        .map((g) => ({
+          ...g,
+          members: (g.members || []).filter((m) => m.toLowerCase() !== targetLower),
+          messages: (g.messages || []).filter((m) => (m.nick || '').toLowerCase() !== targetLower)
+        }))
+        .filter((g) => g.members.length > 0);
+      renderMenuGroups();
+      if (currentGroup) {
+        const updatedGroup = customGroups.find((g) => g.id === currentGroup.id);
+        if (!updatedGroup) {
+          closeModal('groupChatModal');
+          currentGroup = null;
+        } else {
+          currentGroup = updatedGroup;
+          renderGroupMessages();
+        }
+      }
+
+      if (currentPmPeer && currentPmPeer.nick.toLowerCase() === targetLower) {
+        closeModal('pmModal');
+        currentPmPeer = null;
+      }
+      if (
+        currentAdminSpyPair &&
+        (currentAdminSpyPair.userA.toLowerCase() === targetLower ||
+          currentAdminSpyPair.userB.toLowerCase() === targetLower)
+      ) {
+        closeModal('pmModal');
+        currentAdminSpyPair = null;
+      }
+
+      directory = directory.filter((u) => (u.nick || '').toLowerCase() !== targetLower);
+      renderMenuParticipants();
+    });
+
     function getPrivatePeers() {
       const map = new Map();
       privateMessages.forEach((m) => {
@@ -2120,7 +2172,23 @@
         const card = document.createElement('div');
         card.className = 'participant-row';
         card.style.flexDirection = 'column';
-        card.innerHTML = '<div><b>מאת:</b> ' + r.reporterName + ' | <b>על:</b> ' + r.targetName + '</div>';
+        card.style.alignItems = 'stretch';
+        card.style.cursor = 'default';
+        card.innerHTML = '<div><b>מאת:</b> ' + r.reporterName + ' | <b>על:</b> ' + r.targetName + '</div>' +
+          '<div style="font-size:13px;color:var(--muted);">' + (r.reason || 'ללא פירוט') + ' (' + (r.time || '') + ')</div>';
+        const actions = document.createElement('div');
+        actions.className = 'modal-actions';
+        const doneBtn = document.createElement('button');
+        doneBtn.className = 'btn';
+        doneBtn.textContent = 'סמן כטופל';
+        doneBtn.onclick = () => socket.emit('resolve report', r.id);
+        const kickBtn = document.createElement('button');
+        kickBtn.className = 'btn btn-danger';
+        kickBtn.textContent = 'חסום';
+        kickBtn.onclick = () => socket.emit('admin kick', { socketId: r.targetSocketId || null, nick: r.targetNick || r.targetName });
+        actions.appendChild(doneBtn);
+        actions.appendChild(kickBtn);
+        card.appendChild(actions);
         box.appendChild(card);
       });
     }
