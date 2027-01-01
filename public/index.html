@@ -1906,6 +1906,25 @@
       }, 1800);
     });
 
+    document.getElementById('pmForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!currentPmPeer || currentAdminSpyPair) return;
+      const input = document.getElementById('pmInput');
+      const text = input.value.trim();
+      if (!text) return;
+
+      const livePeer = directory.find((u) => u.nick === currentPmPeer.nick && u.online);
+      const targetId = (livePeer && livePeer.socketId) || currentPmPeer.socketId;
+      if (!targetId) {
+        showToast('המשתמש אינו מחובר כרגע');
+        return;
+      }
+
+      socket.emit('private message', { targetId, toNick: currentPmPeer.nick, text });
+      socket.emit('typing private', { targetId, isTyping: false });
+      input.value = '';
+    });
+
     socket.on('user typing private', ({ fromNick, fromEmoji, isTyping }) => {
       const el = document.getElementById('pmTypingIndicator');
       if (currentPmPeer && currentPmPeer.nick === fromNick && isTyping) {
