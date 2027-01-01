@@ -1057,6 +1057,13 @@
   <script>
     const socket = io();
 
+    // מזהה ייחודי לדפדפן כדי שהשרת יזהה רענון שלך ויבדיל בינך לבין משתמש אחר
+    let clientId = localStorage.getItem('anonChatClientId');
+    if (!clientId) {
+      clientId = 'cid-' + Math.random().toString(36).slice(2, 10) + '-' + Date.now().toString(36);
+      localStorage.setItem('anonChatClientId', clientId);
+    }
+
     const EMOJI_CATEGORIES = {
       'פרצופים': ['😀','😁','😂','🤣','😊','😇','🙂','😉','😍','😘','😎','🤓','🤩','🥳','🤔','😴','😭','😡','🤯','🥶','😱','😈','👻','🤡'],
       'לבבות': ['❤️','🧡','💛','💚','💙','💜','🖤','🤍','💔','❤️‍🔥','💖','💘','💝','💞','💓','✨','⭐','🔥'],
@@ -1296,7 +1303,7 @@
       myNick = nickVal;
       localStorage.setItem('anonChatProfile', JSON.stringify({ nick: myNick, emoji: myEmoji }));
       document.getElementById('loginScreen').classList.add('hidden');
-      socket.emit('join chat', { nick: myNick, emoji: myEmoji });
+      socket.emit('join chat', { nick: myNick, emoji: myEmoji, clientId });
     }
 
     document.getElementById('joinBtn').onclick = joinChatWithProfile;
@@ -1322,7 +1329,7 @@
           document.getElementById('menuAvatar').textContent = myEmoji;
           document.getElementById('menuNick').textContent = myNick;
           document.getElementById('loginScreen').classList.add('hidden');
-          socket.emit('join chat', { nick: p.nick, emoji: myEmoji });
+          socket.emit('join chat', { nick: p.nick, emoji: myEmoji, clientId });
         }
       } catch (e) {}
     }
@@ -1336,7 +1343,7 @@
     socket.on('connect', () => {
       if (wasDisconnected && myNick && !isExplicitLeave) {
         wasDisconnected = false;
-        socket.emit('join chat', { nick: myNick, emoji: myEmoji });
+        socket.emit('join chat', { nick: myNick, emoji: myEmoji, clientId });
         showToast('התחברת מחדש!');
       }
     });
