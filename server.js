@@ -677,6 +677,25 @@ io.on('connection', (socket) => {
     if (!admins.has(socket.id)) return;
     const userA = payload && payload.userA;
     const userB = payload && payload.userB;
+    if (userA && userB) {
+      const removedIds = [];
+      for (let i = adminDmLogs.length - 1; i >= 0; i--) {
+        const m = adminDmLogs[i];
+        const a = m.fromNick || m.fromName;
+        const b = m.toNick || m.toName;
+        const match = (a === userA && b === userB) || (a === userB && b === userA);
+        if (match) {
+          removedIds.push(m.id);
+          adminDmLogs.splice(i, 1);
+        }
+      }
+      io.emit('private conversation cleared', { userA, userB, removedIds });
+      admins.forEach((adminId) => {
+        io.to(adminId).emit('admin dm history', adminDmLogs);
+      });
+    }
+  });
+
   socket.on('admin kick', (payload) => {
     if (!admins.has(socket.id)) return;
 
