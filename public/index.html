@@ -650,7 +650,7 @@
       border-top: 1px solid var(--border);
       padding: 10px 12px;
       display: flex;
-      align-items: center;
+      align-items: flex-end;
       gap: 8px;
       flex-shrink: 0;
     }
@@ -663,7 +663,14 @@
       border-radius: 12px;
       padding: 12px 14px;
       font-size: 15px;
+      font-family: inherit;
+      line-height: 1.4;
       outline: none;
+      resize: none;
+      overflow-y: auto;
+      max-height: 120px;
+      min-height: 45px;
+      word-break: break-word;
     }
 
     .modal-backdrop {
@@ -903,7 +910,7 @@
   <!-- טופס שליחה -->
   <form id="chatForm">
     <button class="menu-btn" id="toggleStickerBtn" type="button" title="סטיקרים">🎭</button>
-    <input id="msgInput" type="text" placeholder="כתוב הודעה..." autocomplete="off" />
+    <textarea id="msgInput" rows="1" placeholder="כתוב הודעה..." autocomplete="off"></textarea>
     <button class="btn" type="submit">שלח</button>
   </form>
 
@@ -1329,22 +1336,28 @@
           document.getElementById('menuAvatar').textContent = myEmoji;
           document.getElementById('menuNick').textContent = myNick;
           document.getElementById('loginScreen').classList.add('hidden');
-          socket.emit('join chat', { nick: p.nick, emoji: myEmoji, clientId });
+          socket.emit('join chat', { nick: myNick, emoji: myEmoji, clientId });
         }
       } catch (e) {}
     }
 
-    let wasDisconnected = false;
-    socket.on('disconnect', () => {
-      wasDisconnected = true;
-      showToast('החיבור התנתק, מנסה להתחבר מחדש...');
+    const msgInputEl = document.getElementById('msgInput');
+    function autoResizeMsgInput() {
+      msgInputEl.style.height = 'auto';
+      msgInputEl.style.height = Math.min(msgInputEl.scrollHeight, 120) + 'px';
+    }
+
+    msgInputEl.addEventListener('input', () => {
+      autoResizeMsgInput();
+      socket.emit('typing public', true);
+      clearTimeout(publicTypingTimer);
+      publicTypingTimer = setTimeout(() => socket.emit('typing public', false), 1800);
     });
 
-    socket.on('connect', () => {
-      if (wasDisconnected && myNick && !isExplicitLeave) {
-        wasDisconnected = false;
-        socket.emit('join chat', { nick: myNick, emoji: myEmoji, clientId });
-        showToast('התחברת מחדש!');
+    msgInputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        document.getElementById('chatForm').requestSubmit();
       }
     });
 
@@ -1674,12 +1687,6 @@
       };
     });
 
-    document.getElementById('msgInput').addEventListener('input', () => {
-      socket.emit('typing public', true);
-      clearTimeout(publicTypingTimer);
-      publicTypingTimer = setTimeout(() => socket.emit('typing public', false), 1800);
-    });
-
     socket.on('user typing public', ({ nick, emoji, isTyping }) => {
       if (isTyping) publicTypingUsers.set(nick, emoji || '😀');
       else publicTypingUsers.delete(nick);
@@ -1701,6 +1708,7 @@
       socket.emit('chat message', { room: 'general', text, replyTo: replyToMsg });
       socket.emit('typing public', false);
       input.value = '';
+      autoResizeMsgInput();
       cancelReply();
     });
 
