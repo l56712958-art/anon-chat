@@ -347,14 +347,6 @@ io.on('connection', (socket) => {
       pendingDisconnects.delete(nickLower);
     }
 
-    // ניקוי סוקטים ישנים לאותו כינוי למניעת "כינוי תפוס" ברענון
-    for (const [oldId, oldUser] of users.entries()) {
-      if (oldUser.nick.toLowerCase() === nickLower) {
-        users.delete(oldId);
-        admins.delete(oldId);
-      }
-    }
-
     if (isNickTaken(cleanNick, socket.id)) {
       socket.emit('join error', 'הכינוי "' + cleanNick + '" כבר תפוס. בחר כינוי אחר.');
       return;
