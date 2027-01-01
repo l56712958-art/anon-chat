@@ -511,6 +511,54 @@ io.on('connection', (socket) => {
     });
   });
 
+  // שליחת הודעה פרטית
+  socket.on('private message', ({ targetId, toNick, text }) => {
+    const sender = users.get(socket.id);
+    if (!sender) return;
+    const cleanText = (text || '').trim().slice(0, 500);
+    if (!cleanText) return;
+
+    let recipientSocketId = targetId && users.has(targetId) ? targetId : null;
+    if (!recipientSocketId && toNick) {
+      for (const [sid, u] of users.entries()) {
+        if (u.nick === toNick) {
+          recipientSocketId = sid;
+          break;
+        }
+      }
+    }
+    if (!recipientSocketId) return;
+
+    const recipient = users.get(recipientSocketId);
+    const dm = {
+      id: 'dm-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7),
+      fromSocketId: socket.id,
+      toSocketId: recipientSocketId,
+      fromNick: sender.nick,
+      fromEmoji: sender.emoji,
+      toNick: recipient ? recipient.nick : toNick,
+      toEmoji: recipient ? recipient.emoji : '😀',
+      text: cleanText,
+      reactions: {},
+      edited: false,
+      time: getIsraelTime()
+    };
+
+    adminDmLogs.push(dm);
+    if (adminDmLogs.length > 500) adminDmLogs.shift();
+
+    socket.emit('private message', dm);
+    if (recipientSocketId !== socket.id) {
+      io.to(recipientSocketId).emit('private message', dm);
+    }
+
+    admins.forEach((adminId) => {
+      if (adminId !== socket.id && adminId !== recipientSocketId) {
+        io.to(adminId).emit('admin dm log', dm);
+      }
+    });
+  });
+
   // יצירת קבוצה מרובת משתתפים
   socket.on('create group', ({ name, memberNicks }) => {
     const user = users.get(socket.id);
